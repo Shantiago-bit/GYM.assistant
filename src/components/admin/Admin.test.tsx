@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { revisarBasico, revisarConAxe } from '@/test/accesibilidad';
@@ -30,6 +32,7 @@ import { MedidorSemicircular } from './graficos/MedidorSemicircular';
 import { MiniBarras } from './graficos/MiniBarras';
 import { MedidorMeta } from './MedidorMeta';
 import { MenuAdmin } from './MenuAdmin';
+import { SECCIONES_MENU } from './menu';
 import { PanelTendencia } from './PanelTendencia';
 import { TarjetaIndicador } from './TarjetaIndicador';
 import { VigilanteInactividad } from './VigilanteInactividad';
@@ -110,7 +113,7 @@ describe('estructura del panel', () => {
     mocks.ruta = '/admin';
   });
 
-  it('menú lateral agrupado, con contadores, "Próximamente" y la barra de cuentas activas', async () => {
+  it('menú lateral agrupado, con contadores, todas las opciones como enlaces y la barra de cuentas activas', async () => {
     const { container } = render(<MenuAdmin contadores={CONTADORES} />);
     await sinProblemas(container);
     const [lateral] = screen.getAllByRole('navigation', { name: 'Panel de administración' });
@@ -121,9 +124,7 @@ describe('estructura del panel', () => {
     expect(within(lateral!).getByRole('link', { name: /Personas/ })).toHaveAttribute('href', '/admin/personas');
     expect(within(lateral!).getByRole('link', { name: 'Auditoría' })).toHaveAttribute('href', '/admin/auditoria');
     expect(within(lateral!).getByRole('link', { name: 'Metas' })).toHaveAttribute('href', '/admin/metas');
-    expect(lateral).not.toHaveTextContent('Metas· Próximamente');
     expect(within(lateral!).getByRole('link', { name: /Correos/ })).toHaveAttribute('href', '/admin/correos');
-    expect(lateral).not.toHaveTextContent('Correos· Próximamente');
     expect(within(lateral!).getByRole('link', { name: 'Entrenamiento' })).toHaveAttribute('href', '/admin/entrenamiento');
     expect(within(lateral!).getByRole('link', { name: 'Analítica' })).toHaveAttribute('href', '/admin/analitica');
     expect(within(lateral!).getByRole('link', { name: 'CHRONO' })).toHaveAttribute('href', '/admin/chrono');
@@ -131,6 +132,16 @@ describe('estructura del panel', () => {
     expect(lateral).not.toHaveTextContent('Próximamente');
     expect(lateral).toHaveTextContent('2 correos con error en las últimas 24 horas');
     expect(screen.getAllByText(/Cuentas activas este mes:/)[0]!.closest('p')).toHaveTextContent('Cuentas activas este mes: 12 de 40 registradas');
+  });
+
+  it('cada opción del menú lleva a una página que existe (no hay opciones sin construir)', () => {
+    const panel = path.join(process.cwd(), 'src', 'app', 'admin', '(panel)');
+    const opciones = SECCIONES_MENU.flatMap((seccion) => seccion.opciones);
+    expect(opciones).toHaveLength(9);
+    for (const opcion of opciones) {
+      const carpeta = opcion.href.replace(/^\/admin\/?/, '');
+      expect(fs.existsSync(path.join(panel, carpeta, 'page.tsx')), opcion.href).toBe(true);
+    }
   });
 
   it('en móvil el menú se abre con su botón, Escape lo cierra y el foco vuelve al botón', async () => {

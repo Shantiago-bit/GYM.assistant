@@ -1005,22 +1005,37 @@ Endpoints nuevos: `POST /api/auth/registro/perfil` (paso 1, público), `POST /ap
 
 ## 22. Panel de administración y métricas
 
-Panel `/admin` para quien administra la plataforma (Parte 1: acceso, estructura y resumen; Partes 2 y 3: personas, auditoría, analítica, CHRONO, correos, sistema y metas). Detalle de uso en el README, sección "Administración".
+Panel `/admin` para quien administra la plataforma: Resumen, Personas, Entrenamiento, Analítica, CHRONO, Metas, Correos, Auditoría y Sistema, con un buscador de personas en la barra superior. Detalle de uso en el README, sección "Administración". Datos en `src/lib/datos/admin.ts` (expuestos por `dataService.ts`) y reglas puras con pruebas en `src/lib/reglas/` (`admin.ts`, `personasAdmin.ts`, `correosAdmin.ts`, `entrenamientoAdmin.ts`, `analiticaAdmin.ts`, `chronoAdmin.ts` y `sistemaAdmin.ts`).
 
 **Acceso.** Tabla `administradores` (`usuario_id`, `rol` `admin` | `lectura`, `creado_en`, `creado_por`); solo se asigna con `npm run admin:asignar`. `exigirAdmin()` / `exigirAdminDePagina()` (`src/lib/auth/admin.ts`) exigen sesión, estar en la tabla, no estar suspendido y sesión `aal2` (MFA TOTP de Supabase). Quien no administra recibe 404; sin `aal2`, `/admin/seguridad` (403 en la API); con `lectura`, las acciones responden 403 (`SOLO_LECTURA`). Cierre por inactividad a los 30 minutos (`ADMIN_INACTIVIDAD_MINUTOS`), con aviso un minuto antes.
 
 **Auditoría.** `auditoria_admin` (`admin_id`, `accion`, `objetivo_usuario_id`, `detalle` JSONB sin datos personales, `creado_en`). Solo inserción: un trigger rechaza cualquier UPDATE (salvo el `SET NULL` de las claves foráneas al eliminar una cuenta) y cualquier DELETE de menos de 365 días. La tarea Cron borra lo que tenga más de un año (`DIAS_RETENCION_AUDITORIA`).
 
-**Definiciones de las métricas** (funciones puras en `src/lib/reglas/admin.ts`, con pruebas):
+**Definiciones de las métricas** (funciones puras con pruebas, en los archivos de reglas de cada sección):
 - **Fechas:** todo se cuenta en America/Bogota. Las sesiones y `chat_uso` ya guardan la fecha de Bogotá; la creación de las cuentas (`auth.users.created_at`) se convierte a Bogotá antes de agrupar.
 - **Persona activa:** registró al menos una sesión (incluida la prueba inicial) en el periodo. Las personas activas de un periodo son personas distintas, no la suma de los meses.
 - **Registros:** cuentas creadas en `auth.users` en el periodo (confirmadas o no).
 - **Variación:** (actual − anterior) / anterior, redondeada a un entero. Si el anterior es 0 se muestra "nuevo" (o "sin cambio" si ambos son 0), nunca un porcentaje infinito.
 - **Meta del mes:** personas activas del mes frente a `metas_admin.personas_activas_mes` (por defecto 50). Proyección lineal = activas ÷ días transcurridos × días del mes (aproximación: una persona cuenta una vez al mes); "En camino" si las activas o la proyección alcanzan la meta; faltan por día = lo que falta ÷ días que quedan sin contar hoy.
-- **Conversión** (Parte 3): de las personas registradas en el periodo, cuántas registraron su primera sesión.
-- **Retención por cohortes** (Parte 3): de quienes se registraron la semana X, el % que registró al menos una sesión en cada semana siguiente.
-- **Umbral de anonimato** (Parte 3): un nombre de ejercicio (normalizado) solo se muestra si lo usan al menos 3 cuentas distintas.
+- **Conversión:** de las personas registradas en el periodo, cuántas registraron su primera sesión ("Sin registros" si no hubo ninguna).
+- **Retención por cohortes:** de quienes se registraron la semana X (lunes a domingo), el % que registró al menos una sesión en cada semana siguiente. La semana en curso se marca y las futuras quedan vacías; el promedio solo usa semanas cerradas y es ponderado.
+- **Embudo:** se registraron → confirmaron el correo → completaron el perfil → primera sesión → 2 o más semanas activas, con el % del total y del paso anterior.
+- **Umbral de anonimato:** un nombre de ejercicio (normalizado: minúsculas, sin tildes ni espacios de más) solo se muestra si lo usan al menos 3 cuentas distintas (`UMBRAL_ANONIMATO`); el filtro va en SQL (`HAVING`) y se repite en Node.
+- **Tasa de entrega de correos:** aceptados ÷ (aceptados + rechazados + errores); los omitidos no cuentan.
+- **CHRONO:** adopción = cuentas que usaron CHRONO alguna vez ÷ registradas; "llegó al límite" = mensajes del día ≥ límite diario vigente (nunca con límite 0); el % de las activas de un mes = de las personas que entrenaron ese mes, cuántas usaron CHRONO.
 
-**Privacidad.** Las estadísticas son agregadas y se calculan en SQL (COUNT, SUM, date_trunc), sin traer filas de personas a Node; se guardan 5 minutos en la caché de Next con la etiqueta `admin`. La exportación CSV solo tiene cifras por mes y queda auditada. Nada del panel se envía a CHRONO ni a Groq.
+**Secciones.**
+- **Personas** (`/admin/personas` y `/admin/personas/[id]`): lista paginada en el servidor con correo enmascarado, filtros y orden en la URL y CSV sin columnas personales; detalle con edad (nunca la fecha de nacimiento), actividad, correos y auditoría de la cuenta, auditado como `ver_usuario`. Acciones de soporte (solo rol `admin`, con confirmación y auditadas): reenviar confirmación o al tutor, suspender y reactivar (ban de Supabase Auth; `/gym` muestra la pantalla de cuenta suspendida y `/api/gym` responde 403 `CUENTA_SUSPENDIDA`) y eliminar. Nunca sobre la propia cuenta ni sobre otra de administración.
+- **Auditoría** (`/admin/auditoria`): solo lectura, paginada, con filtros por administrador, acción y fechas.
+- **Metas** (`/admin/metas`): la meta mensual con quién y cuándo la cambió, el medidor y los últimos 10 cambios. `PUT /api/admin/metas` (rol `admin`) guarda la meta y la auditoría `cambiar_meta` en una sola transacción e invalida la caché `admin`.
+- **Correos** (`/admin/correos`): cifras del periodo (1, 7 o 30 días) desde `registro_correos`, enviados por día, por tipo y por resultado, duración por proveedor y el registro paginado (solo la máscara del destinatario, el error recortado a 120 caracteres). `POST /api/admin/correos/prueba` (rol `admin`, uno por minuto) envía el correo de prueba al correo de la sesión; la ruta no recibe direcciones.
+- **Entrenamiento** (`/admin/entrenamiento`): sesiones, series por sesión, ranking de ejercicios con el umbral de anonimato, sesiones por día de la semana y por hora de registro y reparto por tipo, en 30, 90 o 365 días.
+- **Analítica** (`/admin/analitica`): embudo y retención por cohortes de 8 o 12 semanas, con CSV de solo cifras (auditado).
+- **CHRONO** (`/admin/chrono`): solo `SUM` y `COUNT` de `chat_uso` (cuántos mensajes por cuenta y día); el contenido de las conversaciones no se guarda en la base.
+- **Sistema** (`/admin/sistema`): `estadoSistema()` reúne la latencia (`SELECT 1`) y la versión de Postgres, las migraciones de `supabase/migrations` frente a `_migrations`, la última ejecución de cada tarea Cron, las variables de entorno (solo si están, nunca el valor), el commit y el entorno de Vercel y el tamaño de las tablas (`pg_total_relation_size`). Todo en una transacción `BEGIN READ ONLY` y sin caché. Cada parte tiene un semáforo verde, ámbar o rojo (con palabra y forma, no solo color) y "Volver a comprobar" vuelve a pedir la página al servidor.
+
+**Tareas programadas.** `tareas_ejecuciones` (migración M18: `tarea` con CHECK, `iniciada_en`, `terminada_en`, `ok`, `resultado` JSONB solo con cifras o el código del error) guarda cada ejecución autorizada del Cron. La tarea borra su propio registro a los 90 días (`DIAS_RETENCION_TAREAS`). RLS activo, sin políticas y sin permisos para `anon` ni `authenticated`.
+
+**Privacidad.** Las estadísticas son agregadas y se calculan en SQL (COUNT, SUM, date_trunc), sin traer filas de personas a Node; se guardan 5 minutos en la caché de Next con la etiqueta `admin` (las listas paginadas y Sistema no tienen caché). Los CSV (resumen, personas y analítica) no tienen correos, nombres, apodos ni ids y quedan auditados. Las listas muestran correos enmascarados; el correo completo solo está en el detalle de una persona, que queda auditado. Nada del panel se envía a CHRONO ni a Groq.
 
 **Índices** (migración `20261118000000_administradores.sql`): `idx_sesiones_fecha` (`sesiones (fecha) INCLUDE (ejercicio_id)`) para contar sesiones y personas activas por fecha en todas las cuentas, e `idx_chat_uso_fecha` para los mensajes por mes; los índices existentes empiezan por `ejercicio_id` o `usuario_id` (consultas de una persona).
