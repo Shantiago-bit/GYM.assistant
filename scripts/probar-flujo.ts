@@ -47,13 +47,23 @@ import { hashDestinatario } from '@/lib/correo';
 import { historialDeCorreo } from '@/lib/datos/registroCorreos';
 import {
   calcularContadoresMenu,
+  calcularEstadisticasAnalitica,
+  calcularEstadisticasChrono,
+  calcularEstadisticasCorreos,
+  calcularEstadisticasEntrenamiento,
   calcularEstadisticasResumen,
   cuentaObjetivo,
+  estadoSistema,
+  historialMeta,
+  listarCorreos,
   obtenerAdministrador,
+  obtenerMetaDetallada,
   reactivarCuenta,
   registrarAuditoria,
   suspenderCuenta,
 } from '@/lib/datos/admin';
+import { UMBRAL_ANONIMATO } from '@/lib/config/gym';
+import { leerFiltrosCorreos } from '@/lib/reglas/correosAdmin';
 import { estadoDeAcceso } from '@/lib/datos/autorizaciones';
 import { consultar } from '@/lib/db/conexion';
 import { ErrorDeNegocio, type CodigoError } from '@/lib/reglas/errores';
@@ -674,12 +684,72 @@ async function probarAdministracion(): Promise<void> {
   reportar(66, quedo !== undefined && quedo.admin_id === null, 'al eliminar la cuenta administradora, la auditoría se conserva');
 }
 
+// Secciones del panel de la Parte 3 (pasos 67 a 72), contra la base real y SOLO LEYENDO: la meta no se cambia,
+// no se envía ningún correo ni se registra ninguna ejecución de tarea. Comprueban que el SQL corre contra el
+// esquema real y que lo que devuelve tiene la forma que esperan las páginas.
+async function probarSeccionesPanel(): Promise<void> {
+  const hoy = hoyBogota();
+
+  const [meta, historial] = await Promise.all([obtenerMetaDetallada(), historialMeta()]);
+  reportar(
+    67,
+    Number.isInteger(meta.valor) && meta.valor >= 1 && meta.valor <= 1_000_000 && historial.length <= 10,
+    `Metas: meta de ${meta.valor} personas activas al mes (${meta.guardada ? 'guardada' : 'por defecto'}), ${historial.length} cambios en el historial`,
+  );
+
+  const [correos, lista] = await Promise.all([calcularEstadisticasCorreos(hoy, 30), listarCorreos(leerFiltrosCorreos({}))]);
+  reportar(
+    68,
+    correos.dias.length === 30 &&
+      lista.total >= lista.filas.length &&
+      lista.filas.every((fila) => !('destinatarioHash' in fila) && (fila.error === null || fila.error.length <= 120)),
+    `Correos: ${lista.total} registros, gráfico de 30 días, sin el hash del destinatario y errores recortados`,
+  );
+
+  const entrenamiento = await calcularEstadisticasEntrenamiento(hoy, 90);
+  reportar(
+    69,
+    entrenamiento.porDiaSemana.length === 7 &&
+      entrenamiento.porHora.length === 24 &&
+      entrenamiento.populares.every((ejercicio) => ejercicio.cuentas >= UMBRAL_ANONIMATO),
+    `Entrenamiento: ${entrenamiento.sesiones} sesiones en 90 días; el ranking solo tiene ejercicios de ${UMBRAL_ANONIMATO} cuentas o más (${entrenamiento.populares.length})`,
+  );
+
+  const analitica = await calcularEstadisticasAnalitica(hoy, 8);
+  reportar(
+    70,
+    analitica.cohortes.length === 8 && analitica.embudo.length === 5,
+    `Analítica: 8 cohortes desde ${analitica.desde} y embudo de 5 pasos (${analitica.embudo[0]?.cantidad ?? 0} registradas)`,
+  );
+
+  const chrono = await calcularEstadisticasChrono(hoy, 40);
+  reportar(
+    71,
+    chrono.dias.length === 30 && chrono.meses.length === 12,
+    `CHRONO: ${chrono.resumen.mensajes30} mensajes en 30 días, series de 30 días y 12 meses`,
+  );
+
+  const sistema = await estadoSistema();
+  const tablaTareas = sistema.tamanos?.tablas.find((fila) => fila.tabla === 'public.tareas_ejecuciones');
+  reportar(
+    72,
+    sistema.base.conectada &&
+      sistema.migraciones?.alDia === true &&
+      sistema.tareasRegistradas &&
+      tablaTareas !== undefined &&
+      tablaTareas.bytes !== null &&
+      !JSON.stringify(sistema).includes(process.env.GYMLEAD_POSTGRES_URL ?? '\u0000'),
+    `Sistema: base conectada, ${sistema.migraciones?.aplicadas ?? 0} migraciones al día, tareas_ejecuciones existe y ningún valor de variable en el resultado`,
+  );
+}
+
 const cuentaA = await crearCuentaTemporal();
 const cuentaB = await crearCuentaTemporal();
 
 try {
   await principal(cuentaA, cuentaB);
   await probarAdministracion();
+  await probarSeccionesPanel();
 } catch (error) {
   console.error('FALLA de ejecución:', error);
   fallas += 1;

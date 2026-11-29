@@ -28,17 +28,6 @@ function ListaMenu({ contadores, alElegir }: { contadores: ContadoresMenu; alEle
                   </span>
                 ) : null;
               const activa = ruta === opcion.href;
-              if (!opcion.disponible) {
-                return (
-                  <li key={opcion.href}>
-                    <span className="flex min-h-11 items-center gap-2 rounded-2xl px-3 text-sm text-[color:var(--admin-texto-claro-suave)]">
-                      {opcion.texto}
-                      <span className="text-sm italic">· Próximamente</span>
-                      {insignia}
-                    </span>
-                  </li>
-                );
-              }
               return (
                 <li key={opcion.href}>
                   <Link

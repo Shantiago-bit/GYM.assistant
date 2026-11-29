@@ -227,6 +227,18 @@ try {
       `UPDATE auditoria_admin SET accion = 'ver_usuario' WHERE id = $1`, [auditoria[0].id]);
     await debeFallar('h) auditoría: no se borra lo de menos de un año', 'P0001', null,
       'DELETE FROM auditoria_admin WHERE id = $1', [auditoria[0].id]);
+
+    // Registro de las tareas programadas (M18): solo tareas conocidas y el fin nunca antes del inicio.
+    const INSERTAR_EJECUCION =
+      'INSERT INTO tareas_ejecuciones (tarea, iniciada_en, terminada_en, ok, resultado) VALUES ($1, $2, $3, $4, $5)';
+    await cliente.query('SAVEPOINT ejecucion');
+    await cliente.query(INSERTAR_EJECUCION, ['limpiar-autorizaciones', '2026-11-28T08:00:00Z', '2026-11-28T08:00:02Z', true, '{"eliminadas": 0}']);
+    await cliente.query('ROLLBACK TO SAVEPOINT ejecucion');
+    reportar(true, 'i) registrar una ejecución de limpiar-autorizaciones');
+    await debeFallar('i) tarea desconocida', '23514', 'tareas_ejecuciones_tarea_check', INSERTAR_EJECUCION,
+      ['otra-tarea', '2026-11-28T08:00:00Z', '2026-11-28T08:00:02Z', true, '{}']);
+    await debeFallar('i) termina antes de empezar', '23514', 'tareas_ejecuciones_orden', INSERTAR_EJECUCION,
+      ['limpiar-autorizaciones', '2026-11-28T08:00:02Z', '2026-11-28T08:00:00Z', true, '{}']);
   } finally {
     await cliente.query('ROLLBACK');
   }

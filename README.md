@@ -515,18 +515,20 @@ Nadie se convierte en administrador desde la interfaz: solo con el script, y cad
 
 **Qué se audita** (`auditoria_admin`, solo inserción, se borra al año)
 - Asignar y quitar administradores (desde los scripts).
-- Exportar el CSV.
+- Exportar un CSV (resumen, personas o analítica).
 - Ver el detalle de una persona (`ver_usuario`) y cada acción de soporte (reenviar, suspender, reactivar, eliminar). La eliminación se registra antes de borrar la cuenta.
+- Cambiar la meta mensual (`cambiar_meta`, con el valor anterior y el nuevo) y enviar el correo de prueba (`enviar_correo_prueba`, con el proveedor y el resultado, sin la dirección).
 - Cada registro guarda quién, qué, sobre qué cuenta y cuándo, sin datos personales en el detalle.
 - `npm run probar:flujo` deja un registro marcado `"prueba": true`, que no se puede borrar antes de un año.
 
 **Quitar el acceso:** `npm run admin:quitar -- correo@ejemplo.com`. Su sesión en `/admin` deja de funcionar en la siguiente solicitud.
 
 **Privacidad**
-- Las estadísticas son agregadas. Los CSV (resumen y personas) no tienen correos, nombres, apodos ni ids.
-- Las listas muestran correos enmascarados; el correo completo solo aparece en el detalle, que queda auditado.
+- Las estadísticas son agregadas. Los CSV (resumen, personas y analítica) no tienen correos, nombres, apodos ni ids.
+- Las listas (personas, correos y auditoría) muestran correos enmascarados; el correo completo solo aparece en el detalle, que queda auditado.
+- Entrenamiento solo nombra un ejercicio si lo usan al menos 3 cuentas. CHRONO solo muestra cuántos mensajes se envían: las conversaciones no se guardan. Sistema dice si cada variable de entorno está configurada, nunca su valor.
 - Nada del panel se envía a CHRONO ni a Groq.
-- La página `/privacidad` explica que las personas administradoras pueden ver los datos de una cuenta para dar soporte, y que cada acceso queda registrado.
+- La página `/privacidad` explica que las personas administradoras pueden ver los datos de una cuenta para dar soporte (cada acceso queda registrado), el registro de los correos con la dirección enmascarada y cuántos mensajes se envían a CHRONO, nunca su contenido.
 
 ## Scripts
 
@@ -538,7 +540,7 @@ Nadie se convierte en administrador desde la interfaz: solo con el script, y cad
 | `npm run type-check` | Revisión de tipos |
 | `npm run lint` | Revisión con ESLint |
 | `npm run db:migrar` | Aplica las migraciones pendientes de `supabase/migrations/` |
-| `npm run db:verificar` | Comprueba tablas (incluidas `chat_uso`, `guia_usuario`, `perfiles`, `autorizaciones_tutor` y `registro_intentos`), seguridad y restricciones, sin dejar cambios. Con `VERIFICAR_BD_URL` revisa otra base (por ejemplo, una restaurada) |
+| `npm run db:verificar` | Comprueba tablas (incluidas `chat_uso`, `guia_usuario`, `perfiles`, `autorizaciones_tutor`, `registro_intentos` y las del panel: `administradores`, `auditoria_admin`, `metas_admin` y `tareas_ejecuciones`), seguridad y restricciones, sin dejar cambios. Con `VERIFICAR_BD_URL` revisa otra base (por ejemplo, una restaurada) |
 | `npm run db:respaldar` | Respaldo cifrado de la base en `respaldos/` (ver [Doc/RESPALDOS.md](Doc/RESPALDOS.md)) |
 | `npm run db:restaurar -- <archivo> <url-destino>` | Descifra y restaura un respaldo; no restaura sobre producción sin `--si-es-produccion` |
 | `npm run admin:asignar -- <correo> [admin\|lectura]` | Da acceso al panel `/admin` a esa cuenta (por defecto, rol `admin`); queda en la auditoría |
@@ -547,7 +549,7 @@ Nadie se convierte en administrador desde la interfaz: solo con el script, y cad
 | `npm run db:limpiar -- --correo <correo>` | Borra los ejercicios `Prueba *` y `Demo *` de esa cuenta; acepta `--prueba` o `--demo` |
 | `npm run correo:probar -- <correo>` | Verifica las credenciales de Gmail y envía un correo de prueba (queda en `registro_correos`) |
 | `npm run correo:historial -- <correo>` | Últimos 20 intentos de envío a ese correo, en hora de Colombia |
-| `npm run probar:flujo` | Recorre el flujo completo con cuentas temporales, incluido el aislamiento entre ellas (ejercicios, guía, perfil, foto, estadísticas y días de entrenamiento), la racha con días elegidos, el bloqueo de intentos y la autorización de tutores (aprobar, reenviar, reusar, rechazar y vencer), y las elimina al terminar |
+| `npm run probar:flujo` | Recorre el flujo completo con cuentas temporales, incluido el aislamiento entre ellas (ejercicios, guía, perfil, foto, estadísticas y días de entrenamiento), la racha con días elegidos, el bloqueo de intentos y la autorización de tutores (aprobar, reenviar, reusar, rechazar y vencer) y el panel de administración (rol, auditoría, suspender y reactivar; y, solo leyendo, Metas, Correos, Entrenamiento, Analítica, CHRONO y Sistema), y las elimina al terminar |
 
 No ejecutes `npm run dev` y `npm run build` a la vez: comparten la carpeta `.next`, y la página queda sin estilos. Si pasa, detén el servidor, borra `.next` y vuelve a iniciarlo.
 

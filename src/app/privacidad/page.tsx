@@ -115,8 +115,9 @@ export default function PrivacidadPage() {
           </p>
           <p>
             Las personas administradoras de {NOMBRE_APP} pueden ver los datos de tu cuenta para dar soporte y cumplir
-            solicitudes; cada acceso queda registrado. Las estadísticas del panel de administración son cifras
-            agregadas, sin nombres ni correos.
+            solicitudes; cada acceso queda registrado. También ven el registro de los correos que la app envía, con
+            la dirección enmascarada, y cuántos mensajes se envían a CHRONO cada día, nunca su contenido. Las
+            estadísticas del panel de administración son cifras agregadas, sin nombres ni correos.
           </p>
         </Seccion>
 

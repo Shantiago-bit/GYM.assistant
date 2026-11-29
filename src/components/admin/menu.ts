@@ -1,11 +1,11 @@
-// Opciones del menú del panel. `disponible: false` se muestra como "Próximamente" (se construye en las partes 2
-// y 3); así la estructura queda completa desde el principio sin enlaces que lleven a un 404.
+// Opciones del menú del panel, agrupadas. Cada opción es una página que existe en src/app/admin/(panel) (lo
+// comprueba Admin.test.tsx). `contador` muestra una insignia con una cifra de obtenerContadoresMenu cuando es mayor
+// que 0.
 import type { ContadoresMenu } from '@/lib/datos/admin';
 
 export interface OpcionMenu {
   texto: string;
   href: string;
-  disponible: boolean;
   contador?: { clave: keyof Pick<ContadoresMenu, 'personasPendientes' | 'correosConError24h'>; descripcion: string };
 }
 
@@ -18,22 +18,21 @@ export const SECCIONES_MENU: SeccionMenu[] = [
   {
     titulo: 'Plataforma',
     opciones: [
-      { texto: 'Resumen', href: '/admin', disponible: true },
+      { texto: 'Resumen', href: '/admin' },
       {
         texto: 'Personas',
         href: '/admin/personas',
-        disponible: true,
         contador: { clave: 'personasPendientes', descripcion: 'cuentas pendientes (sin confirmar o esperando al tutor)' },
       },
-      { texto: 'Entrenamiento', href: '/admin/entrenamiento', disponible: true },
+      { texto: 'Entrenamiento', href: '/admin/entrenamiento' },
     ],
   },
   {
     titulo: 'Crecimiento',
     opciones: [
-      { texto: 'Analítica', href: '/admin/analitica', disponible: true },
-      { texto: 'CHRONO', href: '/admin/chrono', disponible: true },
-      { texto: 'Metas', href: '/admin/metas', disponible: true },
+      { texto: 'Analítica', href: '/admin/analitica' },
+      { texto: 'CHRONO', href: '/admin/chrono' },
+      { texto: 'Metas', href: '/admin/metas' },
     ],
   },
   {
@@ -42,11 +41,10 @@ export const SECCIONES_MENU: SeccionMenu[] = [
       {
         texto: 'Correos',
         href: '/admin/correos',
-        disponible: true,
         contador: { clave: 'correosConError24h', descripcion: 'correos con error en las últimas 24 horas' },
       },
-      { texto: 'Auditoría', href: '/admin/auditoria', disponible: true },
-      { texto: 'Sistema', href: '/admin/sistema', disponible: true },
+      { texto: 'Auditoría', href: '/admin/auditoria' },
+      { texto: 'Sistema', href: '/admin/sistema' },
     ],
   },
 ];
