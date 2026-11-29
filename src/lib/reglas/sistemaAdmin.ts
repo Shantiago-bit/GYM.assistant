@@ -290,3 +290,129 @@ export function ordenarTamanos(filas: FilaTamanoTabla[], baseCompleta: number | 
   const totalTablas = tablas.reduce((suma, fila) => suma + (fila.bytes ?? 0), 0);
   return { tablas, totalTablas, baseCompleta: baseCompleta === null ? null : Math.max(0, Math.round(Number(baseCompleta))) };
 }
+
+// ---------- Semáforo de la página /admin/sistema ----------
+
+// verde: todo bien; ámbar: hay que mirarlo, pero la app funciona; rojo: algo no funciona o va a fallar.
+export type Semaforo = 'verde' | 'ambar' | 'rojo';
+
+const GRAVEDAD: Record<Semaforo, number> = { verde: 0, ambar: 1, rojo: 2 };
+
+// El peor de los indicadores (sin indicadores, verde).
+export const peorSemaforo = (estados: Semaforo[]): Semaforo =>
+  estados.reduce<Semaforo>((peor, estado) => (GRAVEDAD[estado] > GRAVEDAD[peor] ? estado : peor), 'verde');
+
+// Base: sin conexión, rojo; si responde, según la latencia (buena verde, aceptable ámbar, lenta rojo).
+export function semaforoBase(base: { conectada: false } | { conectada: true; nivelLatencia: NivelLatencia }): Semaforo {
+  if (!base.conectada) return 'rojo';
+  return base.nivelLatencia === 'buena' ? 'verde' : base.nivelLatencia === 'aceptable' ? 'ambar' : 'rojo';
+}
+
+// Migraciones: pendientes es rojo (el código espera un esquema que la base no tiene); solo desconocidas, ámbar;
+// si no se pudo comparar (sin base, sin carpeta o sin _migrations), ámbar.
+export function semaforoMigraciones(migraciones: EstadoMigraciones | null): Semaforo {
+  if (!migraciones) return 'ambar';
+  if (migraciones.pendientes.length > 0) return 'rojo';
+  return migraciones.desconocidas.length > 0 ? 'ambar' : 'verde';
+}
+
+// Tareas: fallo o atrasada, rojo; con avisos o sin registro, ámbar.
+export function semaforoTarea(salud: SaludTarea): Semaforo {
+  if (salud === 'ok') return 'verde';
+  return salud === 'fallo' || salud === 'atrasada' ? 'rojo' : 'ambar';
+}
+
+// Variables: falta una obligatoria, rojo. Las opcionales tienen valor por defecto y no cambian el color.
+export const semaforoEntorno = (entorno: Pick<EstadoEntorno, 'completo'>): Semaforo => (entorno.completo ? 'verde' : 'rojo');
+
+// El color nunca va solo: cada indicador lleva también esta palabra.
+export const TEXTO_SEMAFORO: Record<Semaforo, string> = { verde: 'Bien', ambar: 'Revisar', rojo: 'Falla' };
+
+export const TEXTO_SALUD_TAREA: Record<SaludTarea, string> = {
+  ok: 'Terminó bien',
+  'con-avisos': 'Terminó con avisos',
+  fallo: 'Falló',
+  atrasada: 'Atrasada',
+  'sin-registro': 'Sin ejecuciones registradas',
+};
+
+export const TEXTO_GRUPO_ENTORNO: Record<GrupoEntorno, string> = {
+  base: 'Base de datos y Supabase',
+  correo: 'Correo',
+  chrono: 'CHRONO',
+  tareas: 'Tareas y seguridad',
+};
+
+export const TEXTO_ENTORNO_VERCEL: Record<Despliegue['entorno'], string> = {
+  production: 'Producción',
+  preview: 'Vista previa',
+  development: 'Desarrollo (Vercel)',
+  local: 'Local (fuera de Vercel)',
+};
+
+// ---------- Formatos ----------
+
+const UNIDADES_BYTES = ['B', 'kB', 'MB', 'GB', 'TB'];
+
+// Como pg_size_pretty: múltiplos de 1024, con un decimal desde kB ("96 kB", "1,5 MB"). null → "—".
+export function formatearBytes(bytes: number | null): string {
+  if (bytes === null || !Number.isFinite(bytes) || bytes < 0) return '—';
+  let valor = bytes;
+  let unidad = 0;
+  while (valor >= 1024 && unidad < UNIDADES_BYTES.length - 1) {
+    valor /= 1024;
+    unidad += 1;
+  }
+  const texto = unidad === 0 ? String(Math.round(valor)) : valor.toLocaleString('es-CO', { maximumFractionDigits: 1 });
+  return `${texto} ${UNIDADES_BYTES[unidad]}`;
+}
+
+// Bogotá es UTC−5 todo el año (sin horario de verano).
+const DESFASE_BOGOTA_HORAS = -5;
+
+// "0 8 * * *" (UTC) → "Todos los días a las 3:00 (hora de Bogotá)". Solo entiende el caso diario de minuto y
+// hora fijos; cualquier otro horario se muestra tal cual, en UTC.
+export function textoHorario(cron: string): string {
+  const partes = cron.trim().split(/\s+/);
+  const [minuto, hora, dia, mes, semana] = partes;
+  const fijo = (valor: string | undefined, maximo: number) => valor !== undefined && /^\d{1,2}$/.test(valor) && Number(valor) <= maximo;
+  if (partes.length !== 5 || !fijo(minuto, 59) || !fijo(hora, 23) || dia !== '*' || mes !== '*' || semana !== '*') {
+    return `Horario cron ${cron} (UTC)`;
+  }
+  const horaBogota = (Number(hora) + DESFASE_BOGOTA_HORAS + 24) % 24;
+  return `Todos los días a las ${horaBogota}:${String(Number(minuto)).padStart(2, '0')} (hora de Bogotá)`;
+}
+
+// Duración legible: "850 ms", "2,5 s", "1 min 5 s".
+export function formatearDuracion(ms: number | null): string {
+  if (ms === null || !Number.isFinite(ms) || ms < 0) return '—';
+  if (ms < 1000) return `${Math.round(ms)} ms`;
+  if (ms < 60_000) return `${(ms / 1000).toLocaleString('es-CO', { maximumFractionDigits: 1 })} s`;
+  const minutos = Math.floor(ms / 60_000);
+  const segundos = Math.round((ms % 60_000) / 1000);
+  return segundos ? `${minutos} min ${segundos} s` : `${minutos} min`;
+}
+
+// Cifras del resultado de una tarea en palabras. Las claves conocidas tienen texto; las demás se omiten (el
+// resultado solo guarda conteos, pero la página no muestra nada que no conozca).
+export const TEXTO_RESULTADO_TAREA: Record<string, string> = {
+  eliminadas: 'Cuentas eliminadas',
+  fallidas: 'Pendientes de reintento',
+  registrosCorreo: 'Registros de correo borrados',
+  registrosAuditoria: 'Registros de auditoría borrados',
+  ejecucionesBorradas: 'Ejecuciones antiguas borradas',
+  error: 'Código del error',
+};
+
+export function cifrasResultado(resultado: Record<string, unknown>): { texto: string; valor: string }[] {
+  return Object.entries(TEXTO_RESULTADO_TAREA)
+    .filter(([clave]) => {
+      // Los conteos tienen que ser números; solo el código del error es texto.
+      const valor = resultado[clave];
+      return clave === 'error' ? typeof valor === 'string' && valor !== '' : typeof valor === 'number' && Number.isFinite(valor);
+    })
+    .map(([clave, texto]) => {
+      const valor = resultado[clave] as number | string;
+      return { texto, valor: typeof valor === 'number' ? valor.toLocaleString('es-CO') : valor };
+    });
+}

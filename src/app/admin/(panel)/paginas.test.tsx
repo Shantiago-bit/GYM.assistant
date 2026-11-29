@@ -1,10 +1,18 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { construirCohortes, construirEmbudo, conversion, retencionPromedio } from '@/lib/reglas/analiticaAdmin';
 import { completarDiasChrono, completarMesesChrono, resumirChrono } from '@/lib/reglas/chronoAdmin';
 import { agruparCorreos, completarDias } from '@/lib/reglas/correosAdmin';
 import { completarDiasSemana, completarHoras, repartirEjercicios } from '@/lib/reglas/entrenamientoAdmin';
 import { hoyBogota } from '@/lib/reglas/fechas';
+import {
+  compararMigraciones,
+  evaluarEntorno,
+  evaluarTarea,
+  ordenarTamanos,
+  TAREAS_PROGRAMADAS,
+  type EjecucionTarea,
+} from '@/lib/reglas/sistemaAdmin';
 import { revisarBasico, revisarConAxe } from '@/test/accesibilidad';
 
 const mocks = vi.hoisted(() => ({
@@ -23,11 +31,13 @@ const mocks = vi.hoisted(() => ({
   estadisticasEntrenamiento: vi.fn(),
   estadisticasAnalitica: vi.fn(),
   estadisticasChrono: vi.fn(),
+  estadoSistema: vi.fn(),
+  refrescar: vi.fn(),
   limiteChat: 40,
 }));
 
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), refresh: mocks.refrescar, replace: vi.fn() }),
   notFound: () => {
     throw new Error('NEXT_NOT_FOUND');
   },
@@ -51,6 +61,7 @@ vi.mock('@/lib/dataService', () => ({
   estadisticasEntrenamiento: mocks.estadisticasEntrenamiento,
   estadisticasAnalitica: mocks.estadisticasAnalitica,
   estadisticasChrono: mocks.estadisticasChrono,
+  estadoSistema: mocks.estadoSistema,
 }));
 vi.mock('@/lib/chat/limite', () => ({ limiteDiarioChat: () => mocks.limiteChat }));
 
@@ -62,6 +73,7 @@ import EntrenamientoAdminPage from './entrenamiento/page';
 import MetasAdminPage from './metas/page';
 import DetallePersonaPage from './personas/[id]/page';
 import PersonasAdminPage from './personas/page';
+import SistemaAdminPage from './sistema/page';
 
 const PERSONA = '00000000-0000-4000-8000-0000000000bb';
 
@@ -564,5 +576,153 @@ describe('/admin/chrono', () => {
     expect(container).toHaveTextContent('Nadie lo usó');
     expect(container).toHaveTextContent('sin personas activas');
     expect(container).not.toHaveTextContent('NaN');
+  });
+});
+
+describe('/admin/sistema', () => {
+  const AHORA = new Date('2026-11-28T12:00:00Z');
+  const OBLIGATORIAS = [
+    'GYMLEAD_POSTGRES_URL',
+    'NEXT_PUBLIC_GYMLEAD_GYMLEADSUPABASE_URL',
+    'NEXT_PUBLIC_GYMLEAD_GYMLEADSUPABASE_PUBLISHABLE_KEY',
+    'GYMLEAD_SUPABASE_SERVICE_ROLE_KEY',
+    'GMAIL_USER',
+    'GMAIL_APP_PASSWORD',
+    'GROQ_API_KEY',
+    'CRON_SECRET',
+  ];
+  const ejecucion = (cambios: Partial<EjecucionTarea> = {}): EjecucionTarea => ({
+    tarea: 'limpiar-autorizaciones',
+    iniciadaEn: '2026-11-28 08:00:01+00',
+    terminadaEn: '2026-11-28 08:00:03.5+00',
+    ok: true,
+    resultado: { eliminadas: 2, fallidas: 0, registrosCorreo: 4, registrosAuditoria: 0, ejecucionesBorradas: 0 },
+    ...cambios,
+  });
+
+  // El estado se arma con las reglas reales, como lo haría estadoSistema().
+  function estado(opciones: { variables?: string[]; ejecucion?: EjecucionTarea | null; pendientes?: boolean; conectada?: boolean } = {}) {
+    const conectada = opciones.conectada ?? true;
+    const repositorio = ['a.sql', 'b.sql'];
+    const aplicadas = (opciones.pendientes ? ['a.sql'] : repositorio).map((nombre) => ({ nombre, aplicadaEn: '2026-11-20 10:00:00+00' }));
+    const ultima = opciones.ejecucion === undefined ? ejecucion() : opciones.ejecucion;
+    return {
+      generadoEn: AHORA.toISOString(),
+      base: conectada
+        ? { conectada: true, latenciaMs: 42.5, nivelLatencia: 'buena', version: '17.11' }
+        : { conectada: false, error: 'No responde (ENOTFOUND).' },
+      migraciones: conectada ? compararMigraciones(repositorio, aplicadas) : null,
+      migracionesError: conectada ? null : 'Sin conexión con la base.',
+      tareas: TAREAS_PROGRAMADAS.map((tarea) => evaluarTarea(tarea, conectada ? ultima : null, AHORA)),
+      tareasRegistradas: conectada,
+      entorno: evaluarEntorno((nombre) => (opciones.variables ?? OBLIGATORIAS).includes(nombre)),
+      despliegue: { commit: '0123456789abcdef0123456789abcdef01234567', commitCorto: '0123456', entorno: 'production' },
+      tamanos: conectada
+        ? ordenarTamanos(
+            [
+              { tabla: 'auth.users', bytes: 262_144, filasAprox: 11 },
+              { tabla: 'public.series', bytes: 98_304, filasAprox: 9 },
+              { tabla: 'public.auditoria_admin', bytes: 65_536, filasAprox: -1 },
+            ],
+            12_345_678,
+          )
+        : null,
+    };
+  }
+
+  const tarjeta = (titulo: string) => screen.getByRole('heading', { level: 2, name: titulo }).closest('section')!;
+  const semaforo = (contenedor: HTMLElement) => contenedor.querySelector('[data-semaforo]')!.getAttribute('data-semaforo');
+  const general = () => screen.getByText('Estado general:', { exact: false }).closest('p')!;
+
+  beforeEach(() => {
+    mocks.estadoSistema.mockResolvedValue(estado());
+    mocks.refrescar.mockReset();
+  });
+
+  it('todo bien: indicadores verdes con su palabra, datos de cada tarjeta y tabla de tamaños', async () => {
+    const { container } = render(await SistemaAdminPage());
+    await sinProblemas(container);
+    expect(screen.getByRole('heading', { level: 1, name: 'Sistema' })).toBeInTheDocument();
+    expect(general()).toHaveTextContent('Estado general: Bien');
+    const indicadores = [...container.querySelectorAll('[data-semaforo]')];
+    expect(indicadores.length).toBeGreaterThanOrEqual(6);
+    expect(indicadores.every((el) => el.getAttribute('data-semaforo') === 'verde')).toBe(true);
+
+    expect(tarjeta('Base de datos')).toHaveTextContent(/Latencia \(SELECT 1\)42,5 ms/);
+    expect(tarjeta('Base de datos')).toHaveTextContent('17.11');
+    expect(tarjeta('Base de datos')).toHaveTextContent('11,8 MB');
+    expect(tarjeta('Migraciones')).toHaveTextContent('Bien · al día');
+    expect(tarjeta('Migraciones')).toHaveTextContent('2 de 2 del repositorio');
+    const tareas = tarjeta('Tareas programadas');
+    expect(tareas).toHaveTextContent('/api/tareas/limpiar-autorizaciones');
+    expect(tareas).toHaveTextContent('Todos los días a las 3:00 (hora de Bogotá)');
+    expect(tareas).toHaveTextContent('Terminó bien');
+    expect(tareas).toHaveTextContent(/Duración2,5 s/);
+    expect(tareas).toHaveTextContent(/Cuentas eliminadas2/);
+    expect(tarjeta('Despliegue')).toHaveTextContent(/EntornoProducción/);
+    expect(tarjeta('Despliegue')).toHaveTextContent('0123456');
+
+    const tabla = screen.getByRole('table', { name: 'Tamaño de las tablas principales, de mayor a menor' });
+    const filas = within(tabla).getAllByRole('row');
+    expect(filas[1]).toHaveTextContent('auth.users256 kB11');
+    expect(filas[3]).toHaveTextContent('public.auditoria_admin64 kB—');
+    expect(filas.at(-1)).toHaveTextContent('Total de estas tablas416 kB');
+  });
+
+  it('variables: ✓ o ✗ con su texto para lectores de pantalla, sin ningún valor', async () => {
+    mocks.estadoSistema.mockResolvedValue(estado({ variables: OBLIGATORIAS.filter((n) => n !== 'CRON_SECRET') }));
+    const { container } = render(await SistemaAdminPage());
+    await sinProblemas(container);
+    const variables = tarjeta('Variables de entorno');
+    expect(semaforo(variables)).toBe('rojo');
+    expect(variables).toHaveTextContent('Falla · falta 1 obligatoria');
+    const fila = (nombre: string) => within(variables).getByText(nombre).closest('li')!;
+    expect(fila('GYMLEAD_POSTGRES_URL')).toHaveTextContent('✓Configurada');
+    expect(fila('CRON_SECRET')).toHaveTextContent('✗Falta');
+    expect(fila('RESEND_API_KEY')).toHaveTextContent('✗Falta');
+    expect(within(fila('CRON_SECRET')).getByText('✗')).toHaveAttribute('aria-hidden', 'true');
+    expect(variables).toHaveTextContent('Secreto de las tareas programadas · obligatoria · Falta');
+    expect(variables).toHaveTextContent('basta Gmail (usuario y contraseña) o Resend');
+    expect(general()).toHaveTextContent('Falla');
+    // Nada parecido a un valor: ni URLs ni asignaciones.
+    expect(variables).not.toHaveTextContent(/postgres:\/\/|https?:\/\/|=/);
+  });
+
+  it('ámbar: tarea sin ejecuciones; rojo: migración pendiente y tarea que falló, con el código', async () => {
+    mocks.estadoSistema.mockResolvedValue(estado({ ejecucion: null }));
+    const { container, unmount } = render(await SistemaAdminPage());
+    await sinProblemas(container);
+    expect(semaforo(tarjeta('Tareas programadas'))).toBe('ambar');
+    expect(tarjeta('Tareas programadas')).toHaveTextContent('Todavía no hay ninguna ejecución registrada.');
+    expect(general()).toHaveTextContent('Revisar');
+    unmount();
+
+    mocks.estadoSistema.mockResolvedValue(estado({ pendientes: true, ejecucion: ejecucion({ ok: false, resultado: { error: '57P01' } }) }));
+    render(await SistemaAdminPage());
+    expect(semaforo(tarjeta('Migraciones'))).toBe('rojo');
+    expect(tarjeta('Migraciones')).toHaveTextContent('Falla · 1 pendiente');
+    expect(tarjeta('Migraciones')).toHaveTextContent('b.sql');
+    expect(tarjeta('Tareas programadas')).toHaveTextContent(/Falló.*Código del error57P01/);
+    expect(general()).toHaveTextContent('Falla');
+  });
+
+  it('sin base: rojo, el error con su código y el resto de la página igual', async () => {
+    mocks.estadoSistema.mockResolvedValue(estado({ conectada: false }));
+    const { container } = render(await SistemaAdminPage());
+    await sinProblemas(container);
+    expect(semaforo(tarjeta('Base de datos'))).toBe('rojo');
+    expect(tarjeta('Base de datos')).toHaveTextContent('La base no respondió: No responde (ENOTFOUND).');
+    expect(tarjeta('Migraciones')).toHaveTextContent('Sin conexión con la base.');
+    expect(tarjeta('Tamaño de las tablas')).toHaveTextContent('Sin conexión con la base.');
+    expect(tarjeta('Variables de entorno')).toHaveTextContent('GYMLEAD_POSTGRES_URL');
+  });
+
+  it('"Volver a comprobar" pide la página otra vez al servidor y anuncia cuando llega la nueva', async () => {
+    const { rerender } = render(await SistemaAdminPage());
+    fireEvent.click(screen.getByRole('button', { name: 'Volver a comprobar' }));
+    expect(mocks.refrescar).toHaveBeenCalledTimes(1);
+    mocks.estadoSistema.mockResolvedValue({ ...estado(), generadoEn: '2026-11-28T12:05:00.000Z' });
+    rerender(await SistemaAdminPage());
+    expect(await screen.findByText(/Comprobado de nuevo a las/)).toHaveAttribute('role', 'status');
   });
 });
