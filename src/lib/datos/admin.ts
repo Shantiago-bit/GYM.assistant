@@ -1,6 +1,8 @@
 // Datos del panel de administración. Todas las estadísticas son consultas agregadas (COUNT, SUM y date_trunc en
 // America/Bogota): nunca se traen filas de personas a Node. Lo que muestra el resumen se guarda 5 minutos en la
 // caché de Next con la etiqueta 'admin' (las acciones del panel la invalidan con revalidateTag('admin')).
+import fs from 'node:fs';
+import path from 'node:path';
 import { createClient } from '@supabase/supabase-js';
 import { revalidateTag, unstable_cache } from 'next/cache';
 import {
@@ -77,6 +79,27 @@ import {
   type OrdenPersonas,
 } from '@/lib/reglas/personasAdmin';
 import { calcularRacha, type TramoDias } from '@/lib/reglas/racha';
+import {
+  compararMigraciones,
+  datosDespliegue,
+  evaluarEntorno,
+  evaluarTarea,
+  nivelLatencia,
+  ordenarTamanos,
+  TABLAS_PRINCIPALES,
+  TAREAS_PROGRAMADAS,
+  tieneValor,
+  type Despliegue,
+  type EjecucionTarea,
+  type EstadoEntorno,
+  type EstadoMigraciones,
+  type EstadoTarea,
+  type FilaTamanoTabla,
+  type MigracionAplicada,
+  type NivelLatencia,
+  type NombreTarea,
+  type TamanosTablas,
+} from '@/lib/reglas/sistemaAdmin';
 
 export const ETIQUETA_CACHE_ADMIN = 'admin';
 
@@ -1164,3 +1187,167 @@ export const estadisticasChrono = unstable_cache(calcularEstadisticasChrono, ['a
   revalidate: ADMIN_CACHE_SEGUNDOS,
   tags: [ETIQUETA_CACHE_ADMIN],
 });
+
+// =====================================================================================================
+// SISTEMA (Parte 3F del panel). Estado técnico de la plataforma: base de datos, migraciones, tareas programadas,
+// variables de entorno (solo si están o no) y despliegue. Sin caché: cada visita mide la latencia de verdad. Todo
+// lo que lee de la base va en una transacción BEGIN READ ONLY (nunca SET de sesión por el pooler compartido).
+// =====================================================================================================
+
+// Nombres de los archivos de supabase/migrations. next.config.ts incluye esa carpeta en el despliegue de las
+// rutas del panel; si aun así no se puede leer, devuelve null y la comparación se omite.
+export function migracionesDelRepositorio(carpeta = path.join(process.cwd(), 'supabase', 'migrations')): string[] | null {
+  try {
+    return fs.readdirSync(carpeta);
+  } catch {
+    return null;
+  }
+}
+
+export interface EstadoBase {
+  conectada: true;
+  latenciaMs: number;
+  nivelLatencia: NivelLatencia;
+  version: string; // server_version, por ejemplo '17.4'
+}
+
+export interface EstadoSistema {
+  generadoEn: string; // ISO
+  base: EstadoBase | { conectada: false; error: string };
+  migraciones: EstadoMigraciones | null; // null si no hay base o no se pudo leer la carpeta
+  migracionesError: string | null;
+  tareas: EstadoTarea[];
+  tareasRegistradas: boolean; // false si tareas_ejecuciones aún no existe (migración pendiente)
+  entorno: EstadoEntorno;
+  despliegue: Despliegue;
+  tamanos: TamanosTablas | null;
+}
+
+interface LecturaBase {
+  latenciaMs: number;
+  version: string;
+  aplicadas: MigracionAplicada[] | null; // null si _migrations no existe
+  ejecuciones: EjecucionTarea[] | null; // null si tareas_ejecuciones no existe
+  tamanos: FilaTamanoTabla[];
+  baseCompleta: number;
+}
+
+async function leerBaseSistema(): Promise<LecturaBase> {
+  return conTransaccion(
+    async (tx) => {
+      // La conexión ya está abierta (BEGIN): esto mide solo el viaje de ida y vuelta.
+      const inicio = performance.now();
+      await tx.query('SELECT 1');
+      const latenciaMs = Math.round((performance.now() - inicio) * 10) / 10;
+
+      // Un error dentro de la transacción la anula, así que primero se mira qué tablas existen.
+      const { rows: filasInfo } = await tx.query<{ version: string; migraciones: boolean; ejecuciones: boolean; baseCompleta: number }>(
+        `SELECT current_setting('server_version') AS version,
+                to_regclass('public._migrations') IS NOT NULL AS migraciones,
+                to_regclass('public.tareas_ejecuciones') IS NOT NULL AS ejecuciones,
+                pg_database_size(current_database()) AS "baseCompleta"`,
+      );
+      const info = filasInfo[0];
+      if (!info) throw new Error('La base no devolvió su versión.');
+
+      const aplicadas = info.migraciones
+        ? (await tx.query<MigracionAplicada>(`SELECT nombre, aplicada_en::text AS "aplicadaEn" FROM _migrations ORDER BY nombre`)).rows
+        : null;
+
+      const ejecuciones = info.ejecuciones
+        ? (
+            await tx.query<EjecucionTarea>(
+              `SELECT DISTINCT ON (tarea) tarea, iniciada_en::text AS "iniciadaEn", terminada_en::text AS "terminadaEn",
+                      ok, resultado
+                 FROM tareas_ejecuciones
+                ORDER BY tarea, iniciada_en DESC`,
+            )
+          ).rows
+        : null;
+
+      // to_regclass devuelve NULL si la tabla no existe en esta base: entonces el tamaño queda en NULL.
+      const { rows: tamanos } = await tx.query<FilaTamanoTabla>(
+        `SELECT t.nombre AS tabla, pg_total_relation_size(c.oid) AS bytes, c.reltuples AS "filasAprox"
+           FROM unnest($1::text[]) AS t(nombre)
+           LEFT JOIN pg_class c ON c.oid = to_regclass(t.nombre)`,
+        [[...TABLAS_PRINCIPALES]],
+      );
+
+      return { latenciaMs, version: info.version, aplicadas, ejecuciones, tamanos, baseCompleta: info.baseCompleta };
+    },
+    { soloLectura: true },
+  );
+}
+
+// Reúne el estado del sistema. Si la base no responde, devuelve igual el entorno, el despliegue y las tareas
+// (sin registro), con base.conectada = false: la página debe poder mostrar justo ese problema.
+export async function estadoSistema(ahora: Date = new Date()): Promise<EstadoSistema> {
+  const entorno = evaluarEntorno((nombre) => tieneValor(process.env[nombre]));
+  const despliegue = datosDespliegue(process.env.VERCEL_GIT_COMMIT_SHA, process.env.VERCEL_ENV);
+  const archivos = migracionesDelRepositorio();
+
+  let lectura: LecturaBase | null = null;
+  let errorBase = '';
+  try {
+    lectura = await leerBaseSistema();
+  } catch (error) {
+    // Ni el mensaje ni la URL: solo el código, si lo hay (el mensaje de pg puede traer el host).
+    const codigo = (error as { code?: unknown } | null)?.code;
+    errorBase = typeof codigo === 'string' && /^[A-Z0-9_]{1,20}$/i.test(codigo) ? `No responde (${codigo}).` : 'No responde.';
+  }
+
+  const ejecuciones = new Map((lectura?.ejecuciones ?? []).map((e) => [e.tarea, e]));
+  const tareas = TAREAS_PROGRAMADAS.map((tarea) => evaluarTarea(tarea, ejecuciones.get(tarea.tarea) ?? null, ahora));
+
+  let migraciones: EstadoMigraciones | null = null;
+  let migracionesError: string | null = null;
+  if (!lectura) migracionesError = 'Sin conexión con la base.';
+  else if (!archivos) migracionesError = 'No se pudo leer supabase/migrations en este despliegue.';
+  else if (!lectura.aplicadas) migracionesError = 'La base no tiene la tabla _migrations.';
+  else migraciones = compararMigraciones(archivos, lectura.aplicadas);
+
+  return {
+    generadoEn: ahora.toISOString(),
+    base: lectura
+      ? { conectada: true, latenciaMs: lectura.latenciaMs, nivelLatencia: nivelLatencia(lectura.latenciaMs), version: lectura.version }
+      : { conectada: false, error: errorBase },
+    migraciones,
+    migracionesError,
+    tareas,
+    tareasRegistradas: lectura?.ejecuciones != null,
+    entorno,
+    despliegue,
+    tamanos: lectura ? ordenarTamanos(lectura.tamanos, lectura.baseCompleta) : null,
+  };
+}
+
+// ---------- Registro de las tareas programadas (lo escribe la propia tarea Cron) ----------
+
+// resultado: solo cifras o un código de error corto (codigoDeError), nunca datos personales.
+export async function registrarEjecucionTarea(registro: {
+  tarea: NombreTarea;
+  iniciadaEn: Date;
+  terminadaEn: Date;
+  ok: boolean;
+  resultado: Record<string, string | number | boolean | null>;
+}): Promise<void> {
+  await consultar(
+    `INSERT INTO tareas_ejecuciones (tarea, iniciada_en, terminada_en, ok, resultado) VALUES ($1, $2, $3, $4, $5)`,
+    [
+      registro.tarea,
+      registro.iniciadaEn.toISOString(),
+      registro.terminadaEn.toISOString(),
+      registro.ok,
+      JSON.stringify(registro.resultado),
+    ],
+  );
+}
+
+// Retención: la tarea Cron borra su propio registro con más de `dias` días.
+export async function borrarEjecucionesAntiguas(dias: number): Promise<number> {
+  const filas = await consultar<{ id: string }>(
+    `DELETE FROM tareas_ejecuciones WHERE iniciada_en < now() - make_interval(days => $1) RETURNING id`,
+    [dias],
+  );
+  return filas.length;
+}

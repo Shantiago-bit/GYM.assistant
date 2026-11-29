@@ -6,6 +6,7 @@ export { obtenerMensajesChatDia } from '@/lib/datos/chat';
 export {
   administradoresDeAuditoria,
   borrarAuditoriaAntigua,
+  borrarEjecucionesAntiguas,
   buscarPersonas,
   cambiarMetaActivasMes,
   cuentaObjetivo,
@@ -13,6 +14,7 @@ export {
   estadisticasChrono,
   estadisticasCorreos,
   estadisticasEntrenamiento,
+  estadoSistema,
   ETIQUETA_CACHE_ADMIN,
   listarCorreos,
   listarAuditoria,
@@ -32,6 +34,7 @@ export {
   obtenerMetaDetallada,
   historialMeta,
   registrarAuditoria,
+  registrarEjecucionTarea,
   type AccionAuditoria,
   type Administrador,
   type CambioMeta,
@@ -46,6 +49,7 @@ export {
   type MetaDetallada,
   type ContadoresMenu,
   type EstadisticasResumen,
+  type EstadoSistema,
   type RolAdmin,
 } from '@/lib/datos/admin';
 export {

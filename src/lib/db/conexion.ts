@@ -49,11 +49,16 @@ export async function consultar<T extends QueryResultRow>(
   }
 }
 
-export async function conTransaccion<T>(trabajo: (tx: PoolClient) => Promise<T>): Promise<T> {
+// Con { soloLectura: true } abre la transacción con BEGIN READ ONLY: Postgres rechaza cualquier escritura. Es la
+// forma de leer sin escribir por el pooler compartido, donde nunca se usa SET de sesión.
+export async function conTransaccion<T>(
+  trabajo: (tx: PoolClient) => Promise<T>,
+  opciones: { soloLectura?: boolean } = {},
+): Promise<T> {
   const tx = await pool.connect();
 
   try {
-    await tx.query('BEGIN');
+    await tx.query(opciones.soloLectura ? 'BEGIN READ ONLY' : 'BEGIN');
     const resultado = await trabajo(tx);
     await tx.query('COMMIT');
     return resultado;
