@@ -14,6 +14,7 @@ const TABLAS_DE_CUENTA = [
   'administradores',
   'auditoria_admin',
   'metas_admin',
+  'tareas_ejecuciones',
 ];
 const RESTRICCIONES = [
   'ejercicios_nombre_minimo',
