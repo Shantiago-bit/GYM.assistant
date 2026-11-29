@@ -228,6 +228,9 @@ const PARES_ADMIN: [string, string, string][] = [
     [`texto en tarjeta de vidrio (fondo ${i})`, C.texto, t],
     [`texto suave en tarjeta de vidrio (fondo ${i})`, C.textoSuave, t],
     [`enlace en tarjeta de vidrio (fondo ${i})`, C.enlace, t],
+    // /admin/sistema: ✓ y ✗ de las variables y el texto «Falta» van directo sobre la tarjeta.
+    [`éxito (✓) en tarjeta de vidrio (fondo ${i})`, C.exito, t],
+    [`peligro (✗, «Falta») en tarjeta de vidrio (fondo ${i})`, C.peligro, t],
   ]),
   ...fondos.flatMap((f, i): [string, string, string][] => [
     [`texto claro sobre el fondo del panel (${i})`, A.textoClaro, f],

@@ -127,7 +127,8 @@ describe('estructura del panel', () => {
     expect(within(lateral!).getByRole('link', { name: 'Entrenamiento' })).toHaveAttribute('href', '/admin/entrenamiento');
     expect(within(lateral!).getByRole('link', { name: 'Analítica' })).toHaveAttribute('href', '/admin/analitica');
     expect(within(lateral!).getByRole('link', { name: 'CHRONO' })).toHaveAttribute('href', '/admin/chrono');
-    expect(lateral).toHaveTextContent('Sistema· Próximamente');
+    expect(within(lateral!).getByRole('link', { name: 'Sistema' })).toHaveAttribute('href', '/admin/sistema');
+    expect(lateral).not.toHaveTextContent('Próximamente');
     expect(lateral).toHaveTextContent('2 correos con error en las últimas 24 horas');
     expect(screen.getAllByText(/Cuentas activas este mes:/)[0]!.closest('p')).toHaveTextContent('Cuentas activas este mes: 12 de 40 registradas');
   });

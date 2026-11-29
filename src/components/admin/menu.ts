@@ -46,7 +46,7 @@ export const SECCIONES_MENU: SeccionMenu[] = [
         contador: { clave: 'correosConError24h', descripcion: 'correos con error en las últimas 24 horas' },
       },
       { texto: 'Auditoría', href: '/admin/auditoria', disponible: true },
-      { texto: 'Sistema', href: '/admin/sistema', disponible: false },
+      { texto: 'Sistema', href: '/admin/sistema', disponible: true },
     ],
   },
 ];

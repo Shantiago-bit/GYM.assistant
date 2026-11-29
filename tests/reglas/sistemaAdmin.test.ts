@@ -3,16 +3,28 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  cifrasResultado,
   codigoDeError,
   compararMigraciones,
   datosDespliegue,
   evaluarEntorno,
   evaluarTarea,
+  formatearBytes,
+  formatearDuracion,
   nivelLatencia,
   ordenarTamanos,
+  peorSemaforo,
   REQUISITOS_ENTORNO,
+  semaforoBase,
+  semaforoEntorno,
+  semaforoMigraciones,
+  semaforoTarea,
   TABLAS_PRINCIPALES,
   TAREAS_PROGRAMADAS,
+  TEXTO_GRUPO_ENTORNO,
+  TEXTO_SALUD_TAREA,
+  TEXTO_SEMAFORO,
+  textoHorario,
   tieneValor,
   type EjecucionTarea,
 } from '@/lib/reglas/sistemaAdmin';
@@ -247,5 +259,84 @@ describe('ordenarTamanos', () => {
     for (const tabla of [...deCuenta, 'ejercicios', 'sesiones', 'series']) {
       expect(TABLAS_PRINCIPALES).toContain(`public.${tabla}`);
     }
+  });
+});
+
+describe('semáforo', () => {
+  it('peorSemaforo: rojo > ámbar > verde; sin indicadores, verde', () => {
+    expect(peorSemaforo([])).toBe('verde');
+    expect(peorSemaforo(['verde', 'ambar', 'verde'])).toBe('ambar');
+    expect(peorSemaforo(['ambar', 'rojo', 'verde'])).toBe('rojo');
+  });
+
+  it('base: sin conexión rojo; latencia buena verde, aceptable ámbar, lenta rojo', () => {
+    expect(semaforoBase({ conectada: false })).toBe('rojo');
+    expect(semaforoBase({ conectada: true, nivelLatencia: 'buena' })).toBe('verde');
+    expect(semaforoBase({ conectada: true, nivelLatencia: 'aceptable' })).toBe('ambar');
+    expect(semaforoBase({ conectada: true, nivelLatencia: 'lenta' })).toBe('rojo');
+  });
+
+  it('migraciones: pendientes rojo, solo desconocidas ámbar, sin comparar ámbar, al día verde', () => {
+    const al = (pendientes: string[], desconocidas: string[]) =>
+      semaforoMigraciones({ enRepositorio: 1, aplicadas: 1, pendientes, desconocidas, ultima: null, alDia: !pendientes.length && !desconocidas.length });
+    expect(al([], [])).toBe('verde');
+    expect(al([], ['x.sql'])).toBe('ambar');
+    expect(al(['y.sql'], ['x.sql'])).toBe('rojo');
+    expect(semaforoMigraciones(null)).toBe('ambar');
+  });
+
+  it('tareas: ok verde; con avisos y sin registro ámbar; fallo y atrasada rojo', () => {
+    expect(semaforoTarea('ok')).toBe('verde');
+    expect(semaforoTarea('con-avisos')).toBe('ambar');
+    expect(semaforoTarea('sin-registro')).toBe('ambar');
+    expect(semaforoTarea('fallo')).toBe('rojo');
+    expect(semaforoTarea('atrasada')).toBe('rojo');
+  });
+
+  it('entorno: completo verde; falta una obligatoria rojo', () => {
+    expect(semaforoEntorno({ completo: true })).toBe('verde');
+    expect(semaforoEntorno({ completo: false })).toBe('rojo');
+  });
+
+  it('cada color tiene su palabra, cada salud y cada grupo su texto', () => {
+    expect(TEXTO_SEMAFORO).toEqual({ verde: 'Bien', ambar: 'Revisar', rojo: 'Falla' });
+    expect(Object.keys(TEXTO_SALUD_TAREA).sort()).toEqual(['atrasada', 'con-avisos', 'fallo', 'ok', 'sin-registro']);
+    for (const requisito of REQUISITOS_ENTORNO) expect(TEXTO_GRUPO_ENTORNO[requisito.grupo]).toBeTruthy();
+  });
+});
+
+describe('formatos', () => {
+  it('formatearBytes: múltiplos de 1024 como pg_size_pretty', () => {
+    expect(formatearBytes(0)).toBe('0 B');
+    expect(formatearBytes(512)).toBe('512 B');
+    expect(formatearBytes(98_304)).toBe('96 kB');
+    expect(formatearBytes(1_572_864)).toBe('1,5 MB');
+    expect(formatearBytes(null)).toBe('—');
+    expect(formatearBytes(-1)).toBe('—');
+  });
+
+  it('textoHorario: el cron diario de vercel.json en hora de Bogotá; lo demás, tal cual', () => {
+    expect(textoHorario('0 8 * * *')).toBe('Todos los días a las 3:00 (hora de Bogotá)');
+    expect(textoHorario('30 2 * * *')).toBe('Todos los días a las 21:30 (hora de Bogotá)');
+    expect(textoHorario('0 8 * * 1')).toBe('Horario cron 0 8 * * 1 (UTC)');
+    expect(textoHorario('*/5 * * * *')).toBe('Horario cron */5 * * * * (UTC)');
+  });
+
+  it('formatearDuracion', () => {
+    expect(formatearDuracion(850)).toBe('850 ms');
+    expect(formatearDuracion(2500)).toBe('2,5 s');
+    expect(formatearDuracion(65_000)).toBe('1 min 5 s');
+    expect(formatearDuracion(120_000)).toBe('2 min');
+    expect(formatearDuracion(null)).toBe('—');
+  });
+
+  it('cifrasResultado: solo claves conocidas, en palabras', () => {
+    expect(cifrasResultado({ eliminadas: 2, fallidas: 0, otra: 9, registrosCorreo: 15000 })).toEqual([
+      { texto: 'Cuentas eliminadas', valor: '2' },
+      { texto: 'Pendientes de reintento', valor: '0' },
+      { texto: 'Registros de correo borrados', valor: '15.000' },
+    ]);
+    expect(cifrasResultado({ error: '57P01' })).toEqual([{ texto: 'Código del error', valor: '57P01' }]);
+    expect(cifrasResultado({ error: '', eliminadas: 'x' as unknown as number })).toEqual([]);
   });
 });
