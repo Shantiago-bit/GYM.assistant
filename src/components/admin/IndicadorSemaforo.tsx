@@ -8,7 +8,7 @@ const ESTILOS: Record<Semaforo, { caja: string; punto: string; forma: string }> 
   rojo: { caja: 'bg-peligro-suave text-peligro', punto: 'bg-peligro', forma: 'rounded-[1px]' },
 };
 
-export function IndicadorSemaforo({ estado, detalle }: { estado: Semaforo; detalle?: string }) {
+export function IndicadorSemaforo({ estado, detalle }: { estado: Semaforo; detalle?: string | undefined }) {
   const estilo = ESTILOS[estado];
   return (
     <span

@@ -85,6 +85,7 @@ import {
   evaluarEntorno,
   evaluarTarea,
   nivelLatencia,
+  proyectoEnUso,
   ordenarTamanos,
   TABLAS_PRINCIPALES,
   TAREAS_PROGRAMADAS,
@@ -98,6 +99,7 @@ import {
   type MigracionAplicada,
   type NivelLatencia,
   type NombreTarea,
+  type ProyectoEnUso,
   type TamanosTablas,
 } from '@/lib/reglas/sistemaAdmin';
 
@@ -1220,6 +1222,7 @@ export interface EstadoSistema {
   tareasRegistradas: boolean; // false si tareas_ejecuciones aún no existe (migración pendiente)
   entorno: EstadoEntorno;
   despliegue: Despliegue;
+  proyecto: ProyectoEnUso; // qué proyecto de Supabase usa este despliegue (producción o pruebas)
   tamanos: TamanosTablas | null;
 }
 
@@ -1284,6 +1287,11 @@ async function leerBaseSistema(): Promise<LecturaBase> {
 export async function estadoSistema(ahora: Date = new Date()): Promise<EstadoSistema> {
   const entorno = evaluarEntorno((nombre) => tieneValor(process.env[nombre]));
   const despliegue = datosDespliegue(process.env.VERCEL_GIT_COMMIT_SHA, process.env.VERCEL_ENV);
+  const proyecto = proyectoEnUso(
+    process.env.GYMLEAD_POSTGRES_URL,
+    process.env.NEXT_PUBLIC_GYMLEAD_GYMLEADSUPABASE_URL,
+    process.env.PRODUCCION_SUPABASE_REF,
+  );
   const archivos = migracionesDelRepositorio();
 
   let lectura: LecturaBase | null = null;
@@ -1317,6 +1325,7 @@ export async function estadoSistema(ahora: Date = new Date()): Promise<EstadoSis
     tareasRegistradas: lectura?.ejecuciones != null,
     entorno,
     despliegue,
+    proyecto,
     tamanos: lectura ? ordenarTamanos(lectura.tamanos, lectura.baseCompleta) : null,
   };
 }

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { exigirDestinoSeguro } from './entorno.mjs';
 import {
   actualizarNivel,
   archivarEjercicio,
@@ -62,7 +63,7 @@ import {
   registrarAuditoria,
   suspenderCuenta,
 } from '@/lib/datos/admin';
-import { UMBRAL_ANONIMATO } from '@/lib/config/gym';
+import { RACHA_CUENTA_DIAS_EXTRA, RACHA_DIAS_EXTRA_DESDE, UMBRAL_ANONIMATO } from '@/lib/config/gym';
 import { leerFiltrosCorreos } from '@/lib/reglas/correosAdmin';
 import { estadoDeAcceso } from '@/lib/datos/autorizaciones';
 import { consultar } from '@/lib/db/conexion';
@@ -79,6 +80,10 @@ import {
   recordsPersonales,
   totalesEntrenamiento,
 } from '@/lib/reglas/perfil';
+
+// Crea y borra cuentas temporales y deja registros de auditoría: en el proyecto de pruebas, nunca en producción
+// salvo que se pida con --si-es-produccion.
+exigirDestinoSeguro('probar:flujo', { usaApi: true });
 
 let fallas = 0;
 
@@ -344,10 +349,12 @@ async function principal(cuentaA: string, cuentaB: string): Promise<void> {
     `A: ${JSON.stringify(totalesA)}, récord ${maxDominadas?.valor}`,
   );
   const rachaA = calcularRacha(fechasConSesion(historialA), hoy);
+  // Sin días elegidos, el domingo es de descanso: la sesión de hoy suma como día extra si esa regla está activa.
+  const domingoSinExtra = esDomingo(hoy) && !(RACHA_CUENTA_DIAS_EXTRA && hoy >= RACHA_DIAS_EXTRA_DESDE);
   reportar(
     35,
     totalesEntrenamiento(historialB).sesiones === 0 && recordsPersonales(historialB, hoy).length === 0 &&
-      rachaA.actual === (esDomingo(hoy) ? 0 : 1),
+      rachaA.actual === (domingoSinExtra ? 0 : 1),
     `B sin estadísticas de A; racha de A ${rachaA.actual}`,
   );
 

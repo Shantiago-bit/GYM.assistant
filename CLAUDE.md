@@ -27,9 +27,10 @@ Las variables reales van en `.env.local` (ignorado por git), en Vercel o en los 
    - cómo probarlo (la vista previa de Vercel del pull request, comandos, cuentas de prueba sin datos reales);
    - un aviso claro si incluye migraciones o si hay pasos manuales.
 4. **No fusiones el pull request**: lo revisa y lo fusiona el estudiante. El check "CI" debe pasar.
-5. **Migraciones**: nunca las apliques en producción sin la autorización explícita del estudiante, y menciónalas en
-   el pull request. Hoy las vistas previas de Vercel usan la misma base que producción (ver README, "Cómo
-   contribuir"): probar en ellas también toca datos reales.
+5. **Migraciones y bases**: nunca las apliques en producción sin la autorización explícita del estudiante, y
+   menciónalas en el pull request. `.env.local` y las vistas previas de Vercel usan el proyecto de **pruebas** de
+   Supabase (datos inventados); producción está en `.env.produccion.local` y solo la usan los comandos
+   `…:produccion`. No quites el freno de `scripts/entorno.mjs` ni uses `--si-es-produccion` sin autorización.
 6. **Bitácora**: agrega una entrada en `Doc/ESTADO_EJECUCION.md`. Ese archivo guarda solo lo reciente; cuando crezca
    demasiado, mueve las entradas viejas a `Doc/historial/` sin cambiar su texto.
 

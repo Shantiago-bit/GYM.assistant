@@ -12,3 +12,6 @@ data/_backups/
 
 # Respaldos cifrados de la base de datos (npm run db:respaldar). Nunca se suben al repositorio.
 respaldos/
+
+# Archivos locales de la línea de comandos de Supabase (referencia del proyecto enlazado)
+supabase/.temp/

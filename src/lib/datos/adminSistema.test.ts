@@ -161,6 +161,16 @@ describe('estadoSistema', () => {
     expect(texto).not.toContain('db.example.com');
   });
 
+  it('qué proyecto de Supabase usa: compara la referencia de la conexión con PRODUCCION_SUPABASE_REF', async () => {
+    simularBase();
+    vi.stubEnv('GYMLEAD_POSTGRES_URL', `postgresql://postgres.bbbbbbbbbbbbbbbbbbbb:${SECRETO}@aws-0-us-east-1.pooler.supabase.com:6543/postgres`);
+    vi.stubEnv('NEXT_PUBLIC_GYMLEAD_GYMLEADSUPABASE_URL', 'https://bbbbbbbbbbbbbbbbbbbb.supabase.co');
+    vi.stubEnv('PRODUCCION_SUPABASE_REF', 'aaaaaaaaaaaaaaaaaaaa');
+    const estado = await estadoSistema(AHORA);
+    expect(estado.proyecto).toEqual({ base: 'pruebas', referencia: 'bbbbbbbbbbbbbbbbbbbb' });
+    expect(JSON.stringify(estado)).not.toContain(SECRETO);
+  });
+
   it('commit y entorno de Vercel; generado en la fecha recibida', async () => {
     simularBase();
     const estado = await estadoSistema(AHORA);

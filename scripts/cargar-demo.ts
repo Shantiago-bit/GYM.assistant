@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { BANDERA_PRODUCCION, exigirDestinoSeguro } from './entorno.mjs';
 import {
   buscarUsuarioPorEmail,
   cerrarConexiones,
@@ -9,7 +10,8 @@ import {
   registrarSesion,
 } from '@/lib/dataService';
 
-const correo = process.argv[2];
+const confirmado = process.argv.includes(BANDERA_PRODUCCION);
+const [correo] = exigirDestinoSeguro('db:demo', { usaApi: true });
 
 if (!correo) {
   console.error('Uso: npm run db:demo -- <correo de la cuenta>');
@@ -28,7 +30,7 @@ try {
 
   execFileSync(
     process.execPath,
-    ['--env-file=.env.local', 'scripts/limpiar-prueba.mjs', '--correo', correo, '--demo'],
+    ['scripts/limpiar-prueba.mjs', '--correo', correo, '--demo', ...(confirmado ? [BANDERA_PRODUCCION] : [])],
     { stdio: 'ignore' },
   );
 

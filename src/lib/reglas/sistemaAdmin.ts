@@ -94,6 +94,13 @@ export const REQUISITOS_ENTORNO: RequisitoEntorno[] = [
     opciones: [['REGISTRO_SECRETO_IP']],
   },
   { id: 'app-url', grupo: 'tareas', descripcion: 'URL pública de la app', requerido: false, opciones: [['APP_URL']] },
+  {
+    id: 'ref-produccion',
+    grupo: 'base',
+    descripcion: 'Referencia del proyecto de producción (para saber qué base usa este despliegue)',
+    requerido: false,
+    opciones: [['PRODUCCION_SUPABASE_REF']],
+  },
 ];
 
 export interface VariableEntorno {
@@ -162,6 +169,49 @@ export function datosDespliegue(sha: string | undefined, entorno: string | undef
     entorno: ENTORNOS_VERCEL.includes(valor) ? (valor as EntornoVercel) : 'local',
   };
 }
+
+// ---------- Proyecto de Supabase en uso ----------
+
+// Las vistas previas usan el proyecto de pruebas y producción el suyo. 'mezclada': la conexión a Postgres y la
+// API (Auth, Storage) son de proyectos distintos. 'desconocida': falta PRODUCCION_SUPABASE_REF o no se pudo leer
+// la referencia de las URLs.
+export type BaseEnUso = 'produccion' | 'pruebas' | 'mezclada' | 'desconocida';
+
+export interface ProyectoEnUso {
+  base: BaseEnUso;
+  referencia: string | null; // la de la conexión (o de la API); no es secreta: va en la URL pública de la app
+}
+
+// Referencia del proyecto de Supabase en una URL de Postgres (usuario "postgres.<ref>" del pooler o host
+// "db.<ref>.supabase.co") o de la API ("https://<ref>.supabase.co"). La misma regla que scripts/respaldo/comun.mjs.
+export function referenciaSupabase(texto: string | undefined): string | null {
+  if (!texto) return null;
+  try {
+    const url = new URL(texto);
+    const delUsuario = /^[^.]+\.([a-z0-9]{15,})$/.exec(decodeURIComponent(url.username))?.[1];
+    if (delUsuario) return delUsuario;
+    return /^(?:db\.)?([a-z0-9]{15,})\.supabase\.(?:co|com)$/.exec(url.hostname)?.[1] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function proyectoEnUso(urlBase: string | undefined, urlApi: string | undefined, refProduccion: string | undefined): ProyectoEnUso {
+  const deBase = referenciaSupabase(urlBase);
+  const deApi = referenciaSupabase(urlApi);
+  const referencia = deBase ?? deApi;
+  const produccion = refProduccion?.trim() || null;
+  if (deBase && deApi && deBase !== deApi) return { base: 'mezclada', referencia };
+  if (!referencia || !produccion) return { base: 'desconocida', referencia };
+  return { base: referencia === produccion ? 'produccion' : 'pruebas', referencia };
+}
+
+export const TEXTO_BASE_EN_USO: Record<BaseEnUso, string> = {
+  produccion: 'Producción',
+  pruebas: 'Pruebas (datos inventados)',
+  mezclada: 'Mezclada: la base y la API son de proyectos distintos',
+  desconocida: 'No se sabe (falta PRODUCCION_SUPABASE_REF)',
+};
 
 // ---------- Tareas programadas ----------
 
@@ -320,6 +370,16 @@ export function semaforoMigraciones(migraciones: EstadoMigraciones | null): Sema
 export function semaforoTarea(salud: SaludTarea): Semaforo {
   if (salud === 'ok') return 'verde';
   return salud === 'fallo' || salud === 'atrasada' ? 'rojo' : 'ambar';
+}
+
+// Despliegue: rojo si producción no usa la base de producción, si una vista previa usa la de producción (las
+// pruebas tocarían datos reales) o si la base y la API son de proyectos distintos; ámbar si no se sabe.
+export function semaforoDespliegue(entorno: Despliegue['entorno'], base: BaseEnUso): Semaforo {
+  if (base === 'mezclada') return 'rojo';
+  if (base === 'desconocida') return 'ambar';
+  if (entorno === 'production') return base === 'produccion' ? 'verde' : 'rojo';
+  if (entorno === 'preview') return base === 'pruebas' ? 'verde' : 'rojo';
+  return 'verde';
 }
 
 // Variables: falta una obligatoria, rojo. Las opcionales tienen valor por defecto y no cambian el color.

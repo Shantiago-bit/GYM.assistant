@@ -52,7 +52,14 @@ npm run db:migrar
 npm run dev
 ```
 
-La aplicación abre en <http://localhost:3000>. Antes, crea `.env.local` con estas variables (`.env.example` trae los nombres):
+La aplicación abre en <http://localhost:3000>. Antes, crea `.env.local` con estas variables (`.env.example` trae los nombres).
+
+> **`.env.local` apunta al proyecto de PRUEBAS de Supabase** ("gym-assistant-pruebas", con datos inventados): lo
+> usan `npm run dev` y todos los scripts. Producción va en `.env.produccion.local` y solo la cargan los comandos
+> que terminan en `:produccion` (y `db:respaldar` y `correo:historial`, que solo leen). Los scripts que escriben
+> (`db:migrar`, `probar:flujo`, `db:demo`, `db:limpiar`, `admin:asignar` y `admin:quitar`) se niegan a correr
+> contra producción salvo con `--si-es-produccion` (`scripts/entorno.mjs`). Las dos copias de los archivos están
+> en `.gitignore`.
 
 | Variable | Uso |
 |---|---|
@@ -69,6 +76,7 @@ La aplicación abre en <http://localhost:3000>. Antes, crea `.env.local` con est
 | `CORREO_CONTACTO` | Opcional: correo para corregir datos o pedir que se borren (si falta, `GMAIL_USER`), solo en el servidor |
 | `REGISTRO_SECRETO_IP` | Secreto de los hashes de la IP (nombres rechazados, reenvíos) y del destinatario en `registro_correos`, solo en el servidor. En `.env.local` debe tener el mismo valor que en Vercel para que `correo:historial` encuentre los registros de producción |
 | `CRON_SECRET` | Protege la tarea programada de limpieza de autorizaciones de tutores, solo en el servidor |
+| `PRODUCCION_SUPABASE_REF` | La referencia del proyecto de producción (la parte de su URL antes de `.supabase.co`; no es secreta). Con ella los scripts reconocen producción y la página Sistema dice qué base usa cada despliegue |
 
 En producción, las mismas variables van en Vercel (Settings > Environment Variables), con las claves marcadas como **Sensitive**. Las variables nuevas solo se aplican tras un nuevo despliegue.
 
@@ -487,7 +495,7 @@ Quien administra ve **Administración** en el menú de su perfil dentro de la ap
 **Asignar el primer administrador**
 1. Aplica la migración `20261118000000_administradores.sql` (`npm run db:migrar`) y comprueba con `npm run db:verificar`.
 2. La cuenta que va a administrar se registra en la app como cualquier persona y confirma su correo.
-3. En tu computadora, con `.env.local`: `npm run admin:asignar -- correo@ejemplo.com` (rol `admin`) o `npm run admin:asignar -- correo@ejemplo.com lectura`.
+3. En tu computadora, con `.env.produccion.local`: `npm run admin:asignar:produccion -- correo@ejemplo.com` (rol `admin`) o `npm run admin:asignar:produccion -- correo@ejemplo.com lectura`. Sin `:produccion`, el comando asigna en el proyecto de pruebas.
 4. Esa cuenta inicia sesión y abre `/admin`. La primera vez la lleva a `/admin/seguridad`.
 
 Nadie se convierte en administrador desde la interfaz: solo con el script, y cada asignación queda en la auditoría.
@@ -521,7 +529,7 @@ Nadie se convierte en administrador desde la interfaz: solo con el script, y cad
 - Cada registro guarda quién, qué, sobre qué cuenta y cuándo, sin datos personales en el detalle.
 - `npm run probar:flujo` deja un registro marcado `"prueba": true`, que no se puede borrar antes de un año.
 
-**Quitar el acceso:** `npm run admin:quitar -- correo@ejemplo.com`. Su sesión en `/admin` deja de funcionar en la siguiente solicitud.
+**Quitar el acceso:** `npm run admin:quitar:produccion -- correo@ejemplo.com` (sin `:produccion`, en el proyecto de pruebas). Su sesión en `/admin` deja de funcionar en la siguiente solicitud.
 
 **Privacidad**
 - Las estadísticas son agregadas. Los CSV (resumen, personas y analítica) no tienen correos, nombres, apodos ni ids.
@@ -539,16 +547,18 @@ Nadie se convierte en administrador desde la interfaz: solo con el script, y cad
 | `npm test` | Pruebas con Vitest |
 | `npm run type-check` | Revisión de tipos |
 | `npm run lint` | Revisión con ESLint |
-| `npm run db:migrar` | Aplica las migraciones pendientes de `supabase/migrations/` |
+| `npm run db:migrar` | Aplica las migraciones pendientes de `supabase/migrations/` en el proyecto de pruebas |
+| `npm run db:migrar:produccion` | Lo mismo en producción (con `.env.produccion.local`) |
 | `npm run db:verificar` | Comprueba tablas (incluidas `chat_uso`, `guia_usuario`, `perfiles`, `autorizaciones_tutor`, `registro_intentos` y las del panel: `administradores`, `auditoria_admin`, `metas_admin` y `tareas_ejecuciones`), seguridad y restricciones, sin dejar cambios. Con `VERIFICAR_BD_URL` revisa otra base (por ejemplo, una restaurada) |
-| `npm run db:respaldar` | Respaldo cifrado de la base en `respaldos/` (ver [Doc/RESPALDOS.md](Doc/RESPALDOS.md)) |
+| `npm run db:verificar:produccion` | Lo mismo en producción (sin dejar cambios) |
+| `npm run db:respaldar` | Respaldo cifrado de la base de producción en `respaldos/` (ver [Doc/RESPALDOS.md](Doc/RESPALDOS.md)) |
 | `npm run db:restaurar -- <archivo> <url-destino>` | Descifra y restaura un respaldo; no restaura sobre producción sin `--si-es-produccion` |
-| `npm run admin:asignar -- <correo> [admin\|lectura]` | Da acceso al panel `/admin` a esa cuenta (por defecto, rol `admin`); queda en la auditoría |
-| `npm run admin:quitar -- <correo>` | Quita el acceso al panel; queda en la auditoría |
+| `npm run admin:asignar -- <correo> [admin\|lectura]` | Da acceso al panel `/admin` a esa cuenta en el proyecto de pruebas (por defecto, rol `admin`); queda en la auditoría. En producción: `admin:asignar:produccion` |
+| `npm run admin:quitar -- <correo>` | Quita el acceso al panel; queda en la auditoría. En producción: `admin:quitar:produccion` |
 | `npm run db:demo -- <correo>` | Carga ejercicios `Demo *` en esa cuenta |
 | `npm run db:limpiar -- --correo <correo>` | Borra los ejercicios `Prueba *` y `Demo *` de esa cuenta; acepta `--prueba` o `--demo` |
 | `npm run correo:probar -- <correo>` | Verifica las credenciales de Gmail y envía un correo de prueba (queda en `registro_correos`) |
-| `npm run correo:historial -- <correo>` | Últimos 20 intentos de envío a ese correo, en hora de Colombia |
+| `npm run correo:historial -- <correo>` | Últimos 20 intentos de envío a ese correo en producción, en hora de Colombia |
 | `npm run probar:flujo` | Recorre el flujo completo con cuentas temporales, incluido el aislamiento entre ellas (ejercicios, guía, perfil, foto, estadísticas y días de entrenamiento), la racha con días elegidos, el bloqueo de intentos y la autorización de tutores (aprobar, reenviar, reusar, rechazar y vencer) y el panel de administración (rol, auditoría, suspender y reactivar; y, solo leyendo, Metas, Correos, Entrenamiento, Analítica, CHRONO y Sistema), y las elimina al terminar |
 
 No ejecutes `npm run dev` y `npm run build` a la vez: comparten la carpeta `.next`, y la página queda sin estilos. Si pasa, detén el servidor, borra `.next` y vuelve a iniciarlo.
@@ -578,19 +588,25 @@ Cada push a una rama con pull request genera una **vista previa**: Vercel coment
 (`https://gymassistant-<algo>.vercel.app`) para probar el cambio antes de fusionarlo. No hay nada que activar:
 `vercel.json` no las desactiva y el proyecto despliega todas las ramas.
 
-> **Importante: las vistas previas usan la base de datos de producción.** En Vercel, `GYMLEAD_POSTGRES_URL`,
-> `NEXT_PUBLIC_GYMLEAD_GYMLEADSUPABASE_URL` y `GYMLEAD_SUPABASE_SERVICE_ROLE_KEY` tienen el mismo valor en Preview y
-> en Production. Crear cuentas, ejercicios o sesiones en una vista previa los crea en la base real. Usa cuentas de
-> prueba y bórralas al terminar. Además, `GROQ_API_KEY` y las credenciales de Gmail solo existen en Production: en
-> las vistas previas, CHRONO y los correos no funcionan.
+**Las vistas previas usan el proyecto de pruebas de Supabase** ("gym-assistant-pruebas"), no producción: lo que
+se cree en una vista previa (cuentas, ejercicios, sesiones) queda ahí, con los datos inventados. Muestran el aviso
+"Vista previa · datos de prueba" y, en el panel, Sistema → Despliegue dice qué base usa cada despliegue (rojo si
+una vista previa apuntara a producción).
 
-Cómo separarlas más adelante (sin implementar todavía):
-
-- **Ramas de Supabase** (Supabase Branching, plan Pro): cada pull request recibe su propia base con las
-  migraciones aplicadas, y la integración de Vercel le pasa sus variables a la vista previa.
-- **Un segundo proyecto gratuito de Supabase** "gym-assistant-pruebas": se le aplican las migraciones con
-  `db:migrar`, se cargan datos inventados y en Vercel (Settings → Environment Variables) se cambian las variables
-  de **Preview** para que apunten a él. Es la opción sin costo.
+- En Vercel, las variables que lee la app (`GYMLEAD_POSTGRES_URL`, `NEXT_PUBLIC_GYMLEAD_GYMLEADSUPABASE_URL`,
+  `…_PUBLISHABLE_KEY`, `…_ANON_KEY` y `GYMLEAD_SUPABASE_SERVICE_ROLE_KEY`) tienen un valor para **Preview** (pruebas)
+  y otro para **Production**. Las demás `GYMLEAD_*` de la integración de Supabase son solo de Production.
+  `PRODUCCION_SUPABASE_REF` está en los dos.
+- CHRONO funciona en las vistas previas (`GROQ_API_KEY` también está en Preview, con el mismo cupo de Groq). Los
+  correos no: las credenciales de Gmail solo existen en Production. Las cuentas de prueba se crean ya confirmadas
+  con un script.
+- En el proyecto de pruebas, Authentication → URL Configuration admite `https://gymassistant-*-tintin7.vercel.app/**`
+  y `http://localhost:3000/**`, y la verificación en dos pasos (TOTP) está activa. Para entrar al panel en una
+  vista previa hace falta una cuenta de administración del proyecto de pruebas (`npm run admin:asignar`).
+- Las migraciones nuevas se aplican primero en pruebas (`npm run db:migrar`) y, al fusionar, en producción
+  (`npm run db:migrar:produccion`).
+- Supabase pausa los proyectos gratuitos tras una semana sin uso: si una vista previa no conecta, reactívalo en el
+  panel de Supabase.
 
 ### Proteger la rama `main` (lo hace el estudiante una vez, en GitHub)
 

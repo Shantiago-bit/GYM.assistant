@@ -1,12 +1,14 @@
 // Administradores del panel /admin. Nadie se vuelve administrador desde la interfaz: solo con este script, que
 // usa la conexión de .env.local y deja cada cambio en auditoria_admin (con admin_id NULL: lo hizo un script).
 //
-//   npm run admin:asignar -- <correo> [admin|lectura]   (por defecto, admin)
+//   npm run admin:asignar -- <correo> [admin|lectura]   (por defecto, admin; en el proyecto de pruebas)
 //   npm run admin:quitar -- <correo>
+//   npm run admin:asignar:produccion -- <correo> [admin|lectura]   (y admin:quitar:produccion)
 //
 // 'admin' puede ver y actuar; 'lectura' solo ver. La cuenta debe existir (registrarse antes en la app) y, al
 // entrar por primera vez a /admin, registrar la verificación en dos pasos.
 import { crearCliente } from './conexion.mjs';
+import { exigirDestinoSeguro } from './entorno.mjs';
 
 const ROLES = ['admin', 'lectura'];
 
@@ -15,7 +17,7 @@ function mascara(correo) {
   return `${usuario.slice(0, 1)}•••••${usuario.length > 1 ? usuario.slice(-1) : ''}@${dominio}`;
 }
 
-const [accion, correo, rolPedido = 'admin'] = process.argv.slice(2);
+const [accion, correo, rolPedido = 'admin'] = exigirDestinoSeguro(`admin:${process.argv[2] ?? ''}`);
 
 if (!['asignar', 'quitar'].includes(accion) || !correo?.includes('@') || (accion === 'asignar' && !ROLES.includes(rolPedido))) {
   console.error('Uso: npm run admin:asignar -- <correo> [admin|lectura]');
