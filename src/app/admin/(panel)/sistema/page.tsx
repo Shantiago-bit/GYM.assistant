@@ -10,9 +10,11 @@ import {
   formatearDuracion,
   peorSemaforo,
   semaforoBase,
+  semaforoDespliegue,
   semaforoEntorno,
   semaforoMigraciones,
   semaforoTarea,
+  TEXTO_BASE_EN_USO,
   TEXTO_ENTORNO_VERCEL,
   TEXTO_GRUPO_ENTORNO,
   TEXTO_SALUD_TAREA,
@@ -103,9 +105,10 @@ export default async function SistemaAdminPage() {
     migraciones: semaforoMigraciones(estado.migraciones),
     tareas: peorSemaforo(estado.tareas.map((tarea) => semaforoTarea(tarea.salud))),
     entorno: semaforoEntorno(estado.entorno),
+    despliegue: semaforoDespliegue(estado.despliegue.entorno, estado.proyecto.base),
   };
   const general = peorSemaforo(Object.values(semaforos));
-  const { base, migraciones, despliegue, tamanos } = estado;
+  const { base, migraciones, despliegue, proyecto, tamanos } = estado;
 
   return (
     <>
@@ -244,9 +247,30 @@ export default async function SistemaAdminPage() {
           </ul>
         </Tarjeta>
 
-        <Tarjeta id="titulo-despliegue" titulo="Despliegue">
+        <Tarjeta
+          id="titulo-despliegue"
+          titulo="Despliegue"
+          estado={
+            <IndicadorSemaforo
+              estado={semaforos.despliegue}
+              detalle={
+                semaforos.despliegue === 'rojo'
+                  ? despliegue.entorno === 'preview' && proyecto.base === 'produccion'
+                    ? 'la vista previa usa la base de producción'
+                    : 'la base no corresponde a este entorno'
+                  : undefined
+              }
+            />
+          }
+        >
           <dl>
             <Dato termino="Entorno">{TEXTO_ENTORNO_VERCEL[despliegue.entorno]}</Dato>
+            <Dato termino="Base de datos">
+              {TEXTO_BASE_EN_USO[proyecto.base]}
+              {proyecto.referencia ? (
+                <code className="block font-mono text-[0.8125rem] font-normal text-texto-suave">{proyecto.referencia}</code>
+              ) : null}
+            </Dato>
             <Dato termino="Commit">
               {despliegue.commitCorto ? (
                 <code className="font-mono" title={despliegue.commit ?? undefined}>

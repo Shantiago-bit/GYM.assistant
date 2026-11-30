@@ -1,6 +1,7 @@
 import { crearCliente } from './conexion.mjs';
+import { exigirDestinoSeguro } from './entorno.mjs';
 
-const argumentos = process.argv.slice(2);
+const argumentos = exigirDestinoSeguro('db:limpiar');
 const soloPrueba = argumentos.includes('--prueba');
 const soloDemo = argumentos.includes('--demo');
 const correo = argumentos[argumentos.indexOf('--correo') + 1];

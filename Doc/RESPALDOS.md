@@ -103,7 +103,8 @@ GitHub oculta los secretos en los registros (aparecen como `***`) y no se los en
 ### 3. Para usar los scripts en tu computadora
 
 1. Agrega a `.env.local` la línea `RESPALDO_CLAVE=<la clave>`. `.env.local` está en `.gitignore`.
-   `db:respaldar` usa `GYMLEAD_POSTGRES_URL_NON_POOLING`, que ya está ahí.
+   `db:respaldar` usa `GYMLEAD_POSTGRES_URL_NON_POOLING` de `.env.produccion.local` (la base de producción; `.env.local`
+   apunta al proyecto de pruebas).
 2. Instala el **cliente de Postgres 17**. En Windows tienes dos opciones:
    - `winget install PostgreSQL.PostgreSQL.17` (en el instalador basta "Command Line Tools").
    - El zip "binaries" de EnterpriseDB, descomprimido en una carpeta.
@@ -170,7 +171,8 @@ nunca dejan una restauración a medias.
    - Las contraseñas de las cuentas se conservan, pero las sesiones abiertas no: cada persona inicia sesión de
      nuevo.
 
-**Protección**: `db:restaurar` reconoce la base de producción, por las URLs de tu `.env.local`, y se niega a
+**Protección**: `db:restaurar` reconoce la base de producción por `PRODUCCION_SUPABASE_REF` de tu `.env.local` (o, si
+falta, por las URLs de `.env.local`), y se niega a
 restaurar ahí. Si alguna vez hace falta de verdad (por ejemplo, tras perder datos en el mismo proyecto), agrega
 `--si-es-produccion`. Como la base no está vacía, primero hay que vaciarla, y eso conviene hacerlo con ayuda: un
 error ahí borra datos reales.

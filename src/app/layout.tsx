@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { Cinzel, Inter, Plus_Jakarta_Sans } from 'next/font/google';
 import { ProveedorMovimiento } from '@/components/ui/ProveedorMovimiento';
+import { AvisoVistaPrevia } from '@/components/ui/AvisoVistaPrevia';
 import { SaltarAlContenido } from '@/components/ui/SaltarAlContenido';
 import { COLOR_MARCA, LEMA, NOMBRE_APP } from '@/lib/config/marca';
 import { SCRIPT_NIVEL } from '@/lib/reglas/animacion';
@@ -36,6 +37,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="antialiased bg-transparent text-texto">
         <SaltarAlContenido />
         <ProveedorMovimiento>{children}</ProveedorMovimiento>
+        <AvisoVistaPrevia />
       </body>
     </html>
   );

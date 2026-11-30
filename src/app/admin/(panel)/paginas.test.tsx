@@ -601,7 +601,16 @@ describe('/admin/sistema', () => {
   });
 
   // El estado se arma con las reglas reales, como lo haría estadoSistema().
-  function estado(opciones: { variables?: string[]; ejecucion?: EjecucionTarea | null; pendientes?: boolean; conectada?: boolean } = {}) {
+  function estado(
+    opciones: {
+      variables?: string[];
+      ejecucion?: EjecucionTarea | null;
+      pendientes?: boolean;
+      conectada?: boolean;
+      entornoVercel?: 'production' | 'preview';
+      baseEnUso?: 'produccion' | 'pruebas';
+    } = {},
+  ) {
     const conectada = opciones.conectada ?? true;
     const repositorio = ['a.sql', 'b.sql'];
     const aplicadas = (opciones.pendientes ? ['a.sql'] : repositorio).map((nombre) => ({ nombre, aplicadaEn: '2026-11-20 10:00:00+00' }));
@@ -616,7 +625,8 @@ describe('/admin/sistema', () => {
       tareas: TAREAS_PROGRAMADAS.map((tarea) => evaluarTarea(tarea, conectada ? ultima : null, AHORA)),
       tareasRegistradas: conectada,
       entorno: evaluarEntorno((nombre) => (opciones.variables ?? OBLIGATORIAS).includes(nombre)),
-      despliegue: { commit: '0123456789abcdef0123456789abcdef01234567', commitCorto: '0123456', entorno: 'production' },
+      despliegue: { commit: '0123456789abcdef0123456789abcdef01234567', commitCorto: '0123456', entorno: opciones.entornoVercel ?? 'production' },
+      proyecto: { base: opciones.baseEnUso ?? 'produccion', referencia: 'aaaaaaaaaaaaaaaaaaaa' },
       tamanos: conectada
         ? ordenarTamanos(
             [
@@ -660,6 +670,7 @@ describe('/admin/sistema', () => {
     expect(tareas).toHaveTextContent(/Duración2,5 s/);
     expect(tareas).toHaveTextContent(/Cuentas eliminadas2/);
     expect(tarjeta('Despliegue')).toHaveTextContent(/EntornoProducción/);
+    expect(tarjeta('Despliegue')).toHaveTextContent(/Base de datosProducción/);
     expect(tarjeta('Despliegue')).toHaveTextContent('0123456');
 
     const tabla = screen.getByRole('table', { name: 'Tamaño de las tablas principales, de mayor a menor' });
@@ -703,6 +714,21 @@ describe('/admin/sistema', () => {
     expect(tarjeta('Migraciones')).toHaveTextContent('Falla · 1 pendiente');
     expect(tarjeta('Migraciones')).toHaveTextContent('b.sql');
     expect(tarjeta('Tareas programadas')).toHaveTextContent(/Falló.*Código del error57P01/);
+    expect(general()).toHaveTextContent('Falla');
+  });
+
+  it('vista previa: verde con la base de pruebas; rojo si apunta a la de producción', async () => {
+    mocks.estadoSistema.mockResolvedValue(estado({ entornoVercel: 'preview', baseEnUso: 'pruebas' }));
+    const { container, unmount } = render(await SistemaAdminPage());
+    await sinProblemas(container);
+    expect(semaforo(tarjeta('Despliegue'))).toBe('verde');
+    expect(tarjeta('Despliegue')).toHaveTextContent(/Vista previa.*Pruebas \(datos inventados\)/);
+    unmount();
+
+    mocks.estadoSistema.mockResolvedValue(estado({ entornoVercel: 'preview', baseEnUso: 'produccion' }));
+    render(await SistemaAdminPage());
+    expect(semaforo(tarjeta('Despliegue'))).toBe('rojo');
+    expect(tarjeta('Despliegue')).toHaveTextContent('Falla · la vista previa usa la base de producción');
     expect(general()).toHaveTextContent('Falla');
   });
 

@@ -1,12 +1,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { crearCliente } from './conexion.mjs';
+import { exigirDestinoSeguro } from './entorno.mjs';
 
 const carpeta = path.join(process.cwd(), 'supabase', 'migrations');
 
 // Se aplicaron a mano en producción antes de que existiera este script. Si lo que crean ya existe, se registran
 // sin ejecutarlas; en una base nueva (de pruebas, o tras perder la de producción) se ejecutan como las demás.
 const APLICADAS_ANTES = new Map([['20261017000000_create_users.sql', 'public.users']]);
+
+// En producción, solo con npm run db:migrar:produccion (o --si-es-produccion).
+exigirDestinoSeguro('db:migrar');
 
 const cliente = crearCliente();
 

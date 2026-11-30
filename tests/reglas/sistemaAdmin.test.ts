@@ -14,8 +14,11 @@ import {
   nivelLatencia,
   ordenarTamanos,
   peorSemaforo,
+  proyectoEnUso,
+  referenciaSupabase,
   REQUISITOS_ENTORNO,
   semaforoBase,
+  semaforoDespliegue,
   semaforoEntorno,
   semaforoMigraciones,
   semaforoTarea,
@@ -338,5 +341,46 @@ describe('formatos', () => {
     ]);
     expect(cifrasResultado({ error: '57P01' })).toEqual([{ texto: 'Código del error', valor: '57P01' }]);
     expect(cifrasResultado({ error: '', eliminadas: 'x' as unknown as number })).toEqual([]);
+  });
+});
+
+describe('proyecto de Supabase en uso', () => {
+  const PROD = 'aaaaaaaaaaaaaaaaaaaa';
+  const PRUEBAS = 'bbbbbbbbbbbbbbbbbbbb';
+  const pooler = (ref: string) => `postgresql://postgres.${ref}:x@aws-0-us-east-1.pooler.supabase.com:6543/postgres`;
+  const api = (ref: string) => `https://${ref}.supabase.co`;
+
+  it('referenciaSupabase: pooler, conexión directa y API; nada si no es de Supabase', () => {
+    expect(referenciaSupabase(pooler(PROD))).toBe(PROD);
+    expect(referenciaSupabase(`postgresql://postgres:x@db.${PRUEBAS}.supabase.co:5432/postgres`)).toBe(PRUEBAS);
+    expect(referenciaSupabase(api(PRUEBAS))).toBe(PRUEBAS);
+    expect(referenciaSupabase('postgresql://postgres:x@localhost:5432/postgres')).toBeNull();
+    expect(referenciaSupabase('no es una url')).toBeNull();
+    expect(referenciaSupabase(undefined)).toBeNull();
+  });
+
+  it('proyectoEnUso: producción, pruebas, mezclada o desconocida', () => {
+    expect(proyectoEnUso(pooler(PROD), api(PROD), PROD)).toEqual({ base: 'produccion', referencia: PROD });
+    expect(proyectoEnUso(pooler(PRUEBAS), api(PRUEBAS), PROD)).toEqual({ base: 'pruebas', referencia: PRUEBAS });
+    expect(proyectoEnUso(pooler(PRUEBAS), api(PROD), PROD)).toEqual({ base: 'mezclada', referencia: PRUEBAS });
+    expect(proyectoEnUso(pooler(PRUEBAS), api(PRUEBAS), undefined)).toEqual({ base: 'desconocida', referencia: PRUEBAS });
+    expect(proyectoEnUso(undefined, undefined, PROD)).toEqual({ base: 'desconocida', referencia: null });
+  });
+
+  it('semaforoDespliegue: una vista previa con la base de producción es rojo; producción con otra base, también', () => {
+    expect(semaforoDespliegue('preview', 'pruebas')).toBe('verde');
+    expect(semaforoDespliegue('preview', 'produccion')).toBe('rojo');
+    expect(semaforoDespliegue('production', 'produccion')).toBe('verde');
+    expect(semaforoDespliegue('production', 'pruebas')).toBe('rojo');
+    expect(semaforoDespliegue('local', 'produccion')).toBe('verde');
+    expect(semaforoDespliegue('local', 'mezclada')).toBe('rojo');
+    expect(semaforoDespliegue('preview', 'desconocida')).toBe('ambar');
+  });
+
+  it('la referencia de Supabase se lee igual que en scripts/respaldo/comun.mjs', async () => {
+    const { referenciaDeProyecto } = await import('../../scripts/respaldo/comun.mjs');
+    for (const url of [pooler(PROD), api(PRUEBAS), `postgresql://postgres:x@db.${PRUEBAS}.supabase.co:5432/postgres`, 'postgresql://u:x@localhost/db']) {
+      expect(referenciaSupabase(url)).toBe(referenciaDeProyecto(url));
+    }
   });
 });

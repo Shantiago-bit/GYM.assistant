@@ -44,7 +44,7 @@ Cualquiera puede leer el código, los registros de GitHub Actions y descargar lo
 2. Antes de abrir el pull request: npm run type-check, npm run lint, npm test y npm run build en verde.
 3. Al terminar, abrir un pull request hacia main con un resumen, la lista de archivos y cómo probarlo (la vista previa de Vercel, comandos). Avisar si hay migraciones o pasos manuales.
 4. No fusionar: lo revisa y lo fusiona el estudiante. El check "CI" debe pasar.
-5. Migraciones: nunca aplicarlas en producción sin la autorización explícita del estudiante, y mencionarlas en el pull request. Las vistas previas de Vercel usan hoy la misma base que producción.
+5. Migraciones y bases: nunca aplicarlas en producción sin la autorización explícita del estudiante, y mencionarlas en el pull request. `.env.local` y las vistas previas de Vercel usan el proyecto de pruebas de Supabase (datos inventados); producción está en `.env.produccion.local` y solo la usan los comandos `…:produccion`. No quitar el freno de `scripts/entorno.mjs` ni usar `--si-es-produccion` sin autorización.
 6. Bitácora: agregar una entrada en Doc/ESTADO_EJECUCION.md, que guarda solo lo reciente; las entradas viejas pasan a Doc/historial/ sin cambiar su texto.
 7. Respaldos de la base: Doc/RESPALDOS.md.
 

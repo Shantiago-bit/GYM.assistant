@@ -27,14 +27,20 @@ import {
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const CERTIFICADO = path.join(RAIZ, 'supabase', 'ca.crt');
 
-// URLs que identifican la base de producción (si están en .env.local o en el entorno).
+// URLs que identifican la base de producción. Con PRODUCCION_SUPABASE_REF (en .env.local) basta esa referencia:
+// .env.local apunta al proyecto de pruebas, así que sus URLs no son las de producción. Sin ella, como antes, las
+// URLs de conexión del entorno.
 /** @param {Record<string, string | undefined>} [entorno] */
-export const urlsDeProduccion = (entorno = process.env) => [
-  entorno.GYMLEAD_POSTGRES_URL,
-  entorno.GYMLEAD_POSTGRES_URL_NON_POOLING,
-  entorno.RESPALDO_POSTGRES_URL,
-  entorno.NEXT_PUBLIC_GYMLEAD_GYMLEADSUPABASE_URL,
-];
+export const urlsDeProduccion = (entorno = process.env) => {
+  const referencia = entorno.PRODUCCION_SUPABASE_REF?.trim();
+  if (referencia) return [`https://${referencia}.supabase.co`, entorno.RESPALDO_POSTGRES_URL];
+  return [
+    entorno.GYMLEAD_POSTGRES_URL,
+    entorno.GYMLEAD_POSTGRES_URL_NON_POOLING,
+    entorno.RESPALDO_POSTGRES_URL,
+    entorno.NEXT_PUBLIC_GYMLEAD_GYMLEADSUPABASE_URL,
+  ];
+};
 
 async function principal() {
   const argumentos = process.argv.slice(2);

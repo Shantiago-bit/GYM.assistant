@@ -79,6 +79,14 @@ describe('utilidades del respaldo', () => {
     expect(esProduccion(LOCAL, [LOCAL])).toBe(true);
   });
 
+  it('con PRODUCCION_SUPABASE_REF, producción es ese proyecto aunque .env.local apunte al de pruebas', () => {
+    const produccion = urlsDeProduccion({ PRODUCCION_SUPABASE_REF: REF, GYMLEAD_POSTGRES_URL: OTRO_PROYECTO });
+    expect(esProduccion(DIRECTA, produccion)).toBe(true);
+    expect(esProduccion(POOLER_SESION, produccion)).toBe(true);
+    // La base de pruebas de .env.local ya no cuenta como producción: se puede restaurar ahí sin la bandera.
+    expect(esProduccion(OTRO_PROYECTO, produccion)).toBe(false);
+  });
+
   it('nombre con la fecha de Bogotá, versión mayor y disparadores idempotentes', () => {
     // 2026-11-13 03:00 UTC sigue siendo 12 de noviembre en Bogotá.
     expect(nombreDeRespaldo(new Date('2026-11-13T03:00:00Z'))).toBe('respaldo-2026-11-12.sql.gz.gpg');
